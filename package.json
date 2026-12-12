@@ -1,9 +1,9 @@
 {
   "name": "prism-local-workbench",
-  "version": "0.2.0-preview.1",
+  "version": "0.3.0-preview.1",
   "private": true,
   "type": "module",
-  "description": "Local research workbench with an optional DeepSeek account connection for individual work nodes",
+  "description": "Local-first PDF reading and evidence-based research, review and writing with optional DSH integration",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -82,7 +82,11 @@
   "scripts": {
     "build": "node src/pdf-intake/build.mjs && node scripts/build-client.mjs && node scripts/build-host.mjs",
     "build:preview": "node src/pdf-intake/build.mjs && node scripts/build-client.mjs --development-preview",
-    "dev": "node scripts/dev-preview.mjs"
+    "dev": "node scripts/dev-preview.mjs",
+    "reader": "node scripts/read-locally.mjs",
+    "test": "node --test tests/studio-*.test.mjs",
+    "check:distribution": "node scripts/scan-distribution.mjs",
+    "package:windows": "npm run build && node scripts/build-client.mjs --development-preview && npm test && npm run check:distribution && node scripts/package-windows.mjs"
   },
   "license": "MIT",
   "author": "GarryKin",
