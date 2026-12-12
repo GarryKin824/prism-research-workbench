@@ -136,7 +136,9 @@ function WorkbenchModelPanel({
   const hiddenReturn=mode==='step'&&latestReply&&dismissed===latestReply.input.requestId&&dismissed!==savedRequestId&&!outstanding;
   const size=preview&&history&&preview.scope===scope?workbenchModelCore.workbenchLedgerEstimate(history,preview.execution):null;
   const noSpace='本项目的执行记录已接近 2 MiB，无法为新答复预留空间。请先导出项目便携备份，另建项目继续。已有请求仍可查回。';
-  const ready=manual||(automatic?automaticCapability?.ready===true:modelStatus==='ready');
+  const reader=typeof studioReaderMode!=='undefined'&&studioReaderMode;
+  const previewOnly=reader&&!manual;
+  const ready=manual||(!reader&&(automatic?automaticCapability?.ready===true:modelStatus==='ready'));
 
   async function readStatus(signal) {
     if(automatic){
@@ -164,7 +166,7 @@ function WorkbenchModelPanel({
     setModelStatus('checking');
     setAutomaticCapability(null);
     const controller = new AbortController();
-    if(!manual)void readStatus(controller.signal);
+    if(!manual&&!reader)void readStatus(controller.signal);
     return () => { active.current = false; controller.abort(); };
   }, [namespace,hostAvailable,manual,automatic]);
 
@@ -495,7 +497,8 @@ function WorkbenchModelPanel({
 
   const pre = text => h('pre', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 300, overflow: 'auto' } }, text);
   return h('section', { 'data-testid': 'workbench-node-model', 'aria-busy': busy,className:'studio-model' },
-    h('h4', null, plan?'AI 计划建议':discussion?'AI 规划':review?'AI 辅助复核':'模型执行'),
+    h('h4', null, previewOnly?'准备研究任务':plan?'AI 计划建议':discussion?'AI 规划':review?'AI 辅助复核':'模型执行'),
+    previewOnly?h('p',{className:'prism-muted'},'本机研读只准备任务，不连接模型。你可以保存任务文字，或选择人工交接。'):
     h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(choice),manual?' · 人工交接':automatic?' · 自动执行':' · 宿主直连'),
     stageSource && paperText && !preview && !visibleReply && !hiddenReturn && !disabled && !outstanding ? h(StudioMaterials,{
       document:documentView,include:includePaper,setInclude:setIncludePaper,excerpt:excerptMode,setExcerpt:setExcerptMode,
@@ -503,19 +506,19 @@ function WorkbenchModelPanel({
     }) : null,
     tooLong?h('p',{role:'alert'},'研究问题超过 2,500 字符。请在研究计划中提炼单篇问题。'):null,
     disabled && !discussion ? h('p', null, disabledHint||'请先保存当前步骤。') : null,
-    !manual&&!automatic?h('p',{role:'status'},({checking:'正在读取 DSH 状态。',unconfigured:'此工作台未配置 DSH 直连。',
+    !reader&&!manual&&!automatic?h('p',{role:'status'},({checking:'正在读取 DSH 状态。',unconfigured:'此工作台未配置 DSH 直连。',
       unavailable:'暂时无法读取 DSH 连接。', 'signed-out':'DSH 未登录。可从左下角账号菜单登录 DeepSeek。',
       'owner-required':automaticStatusLabels.MODEL_OWNER_REQUIRED,
       busy:'DSH 正在处理请求。请稍后刷新状态。',
       ready:(history??[]).some(row=>row.state==='returned'&&(!row.input.execution||row.input.execution.channel==='host'))
         ?'DSH 账号可用，本项目有已验证的宿主回执。':'DSH 账号可用，本项目尚无成功回执。'})[modelStatus]):null,
-    !manual&&!automatic&&modelStatus!=='ready'&&hostAvailable?h('button',{disabled:busy,onClick:()=>readStatus()},'刷新账号状态'):null,
-    automatic?h('div',null,
+    !reader&&!manual&&!automatic&&modelStatus!=='ready'&&hostAvailable?h('button',{disabled:busy,onClick:()=>readStatus()},'刷新账号状态'):null,
+    !reader&&automatic?h('div',null,
       h('p',{role:'status'},automaticCapability===null?'正在核对自动执行接口。':automaticCapability.ready?
         '独立 Codex 账号和额度窗口已核对。发送时会再次核对额度与所选模型。':
         automaticStatusLabels[automaticCapability.code]??'暂时无法读取自动执行接口。'),
       !automaticCapability?.ready?h('button',{type:'button',disabled:busy,onClick:()=>readStatus()},'刷新自动执行状态'):null):null,
-    manual&&choice.platform==='codex'?h(CodexReadinessPanel):null,
+    !reader&&manual&&choice.platform==='codex'?h(CodexReadinessPanel):null,
     !canLock ? h('p', { role:'status' }, '此环境无法协调执行记录写入，发送已暂停。') : null,
     outstanding?.input.execution?.channel==='manual'?h(WorkbenchManualHandoff,{key:outstanding.input.requestId,record:outstanding,busy:busy||!canLock,onClose:details=>closeManual(outstanding,details)})
     :outstanding ? h('div', null,
@@ -529,7 +532,7 @@ function WorkbenchModelPanel({
       outstanding.input.execution?.channel==='automatic'&&outstanding.native?.turnId?
         h('button',{type:'button',disabled:busy,onClick:()=>checkReceipt(true)},'请求取消外部执行'):null) : null,
     sending ? h('button', { 'aria-label':'停止本地等待，外部状态仍以查回为准',onClick:()=>waitController.current?.abort() }, '停止等待') : null,
-    mode==='step'&&prepareBasis&&canLock&&!disabled&&!outstanding&&!visibleReply&&!hiddenReturn ? h('details',null,
+    !reader&&mode==='step'&&prepareBasis&&canLock&&!disabled&&!outstanding&&!visibleReply&&!hiddenReturn ? h('details',null,
       h('summary',null,'查回未登记的自动执行回执'),
       h('form',{className:'prism-form','aria-label':'查回自动执行回执',onSubmit:lookupRecovery},
         h('p',{id:recoveryHint},'使用原请求凭据，联系同一个宿主账本。查回不会发送模型请求。'),
@@ -554,13 +557,16 @@ function WorkbenchModelPanel({
       h('meter',{min:0,max:24000,value:studioCore.byteLength(preview.execution.input.text),'aria-label':'请求长度'}),
       stageSource?h(StudioSourceSummary,{document:documentView,execution:preview.execution}):null,
       h(StudioRequirementsDelta,{used:preview.execution.outputRequirements,current:requirementsSnapshot}),
-      h('p',{className:'prism-muted'},manual?'PRISM 交接不发出请求。外部执行端的额度与费用需在该端核对。'
+      h('p',{className:'prism-muted'},previewOnly?'下载包含本次任务、输出要求和选定材料。文件留在本机，不生成回执。':manual?'PRISM 交接不发出请求。外部执行端的额度与费用需在该端核对。'
         :automatic?'标准服务级别。仅在独立账号的含额度条件通过时发出请求。'
         :'宿主提供实际用量。当前费用与余额不可见，请核对后确认发送。'),
-      h('h4',null,'将发送的完整文字'),pre(preview.execution.input.text),
-      !ready?h('p',{className:'studio-warning'},'仅供检查输入，当前执行端尚不可用。请核对连接或更改执行端。'):null,
-      size?h('p',{className:size.fits?'prism-muted':'studio-warning',role:size.fits?undefined:'alert'},size.fits?
+      h('h4',null,previewOnly||manual?'任务全文':'将发送的完整文字'),pre(preview.execution.input.text),
+      !previewOnly&&!ready?h('p',{className:'studio-warning'},'仅供检查输入，当前执行端尚不可用。请核对连接或更改执行端。'):null,
+      !previewOnly&&size?h('p',{className:size.fits?'prism-muted':'studio-warning',role:size.fits?undefined:'alert'},size.fits?
        '写入后本项目执行记录约 '+Math.ceil(size.projected/1024)+' KiB，另为未完成请求预留 '+Math.ceil(size.reserve/1024)+' KiB。上限 2 MiB。':noSpace):null,
+      previewOnly?studioAction(prismUi.Download,'下载任务文本',()=>{
+        if(preview.scope===scope&&isCurrent())downloadReadingData(preview.execution.input.text,'PRISM-task-'+mode+'.txt','text/plain;charset=utf-8');
+      },{className:'prism-primary',disabled:disabled||busy}):
       h('button', { className:'prism-primary', disabled: disabled || busy || !ready || !size?.fits, onClick: send }, manual?'保存待交接请求':'确认发送一次'),
       h('button', { onClick: () => setPreview(null) }, '取消预览')) : null,
     visibleReply ? h('div', {className:'studio-reply'},

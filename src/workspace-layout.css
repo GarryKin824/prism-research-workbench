@@ -281,7 +281,7 @@
 .prism-shell .studio-source-mark { display:grid; place-items:center; flex:none; inline-size:2.3125rem; block-size:2.3125rem; background:#e8efff; color:#365eac; border-radius:.5625rem; }
 .prism-shell .studio-source-mark[data-source=bibliography] { background:#f2edff; color:#7750b8; }
 .prism-shell .studio-source-mark:is([data-source=pdf],[data-source=zotero]) { background:#fff0ec; color:#be4b39; }
-.prism-shell .studio-source-mark[data-source=search] { background:#e5f5f0; color:#0d7664; }
+.prism-shell .studio-source-mark:is([data-source=search],[data-source=archive]) { background:#e5f5f0; color:#0d7664; }
 .prism-shell .studio-frame .studio-source :is(strong,small) { display:block; text-align:start; }
 .prism-shell .studio-frame .studio-source strong { font-size:.875rem; font-weight:600; }
 .prism-shell .studio-frame .studio-source small { margin-block-start:.125rem; font-size:.75rem; color:var(--prism-muted); }
@@ -363,6 +363,7 @@
 @container prism-content (max-width:52rem) {
   .prism-shell .studio-frame .studio-pdf-start { grid-template-columns:minmax(0,1.3fr) minmax(16rem,1fr); gap:.875rem; }
   .prism-shell .studio-frame .studio-source-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .prism-shell .studio-frame .studio-source-list .studio-source:last-child:nth-child(odd) { grid-column:1/-1; display:flex; }
   .prism-shell .studio-frame .prism-library-columns { grid-template-columns:minmax(0,1fr); }
   .prism-shell .studio-frame .prism-library-list-pane { padding-inline:0; }
   .prism-shell .studio-frame .prism-library-columns .prism-library-context-pane { padding:1rem 0 0; border-inline-start:0; }

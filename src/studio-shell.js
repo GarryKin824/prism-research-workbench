@@ -1,4 +1,5 @@
 // Application chrome. The shell and every panel share the host's React instance.
+const studioReaderMode=PRISM_DEVELOPMENT_PREVIEW&&globalThis.__PRISM_READER_ONLY__===true;
 const studioIcon=(Icon,size=17)=>Icon?h(Icon,{size,strokeWidth:1.8,'aria-hidden':true,focusable:false}):null;
 const studioAction=(Icon,label,onClick,props={})=>h('button',{type:'button',onClick,...props},studioIcon(Icon),label);
 function studioIconButton(Icon,label,onClick,props={}) {
@@ -174,7 +175,7 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
         h('header',{className:'studio-brand'},
           h('span',{className:'studio-mark'},studioIcon(prismUi.Layers3,19)),
           h('h1',null,'PRISM'),
-          PRISM_DEVELOPMENT_PREVIEW?h('small',null,'本地预览'):null,
+          PRISM_DEVELOPMENT_PREVIEW?h('small',null,studioReaderMode?'本机研读':'本地预览'):null,
           narrow?studioIconButton(prismUi.X,'关闭导航',closeDrawer):null),
         h('div',{className:'studio-project-switch'},
           shrink?studioIconButton(prismUi.FolderOpen,'展开并切换项目',()=>setCollapsed(false)):
@@ -216,6 +217,8 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
       h('div',{className:'studio-top-meta'},
         narrow?studioIconButton(prismUi.Search,'查找论文',()=>openModal('find')):null,
         store.workspaceRecovery?h(StudioStorageIndicator,{recovery:store.workspaceRecovery,open:openStorage}):null,
+        studioReaderMode?studioAction(prismUi.HardDrive,'仅本机',()=>openModal('guide'),{
+          variant:'ghost',className:'studio-local-help',title:'本机保存与模型连接说明','aria-haspopup':'dialog'}):
         h('span',{className:'studio-connection',role:'status','data-ready':modelStatus==='ready','data-testid':'workspace-model-status'},
           connection[modelStatus]||'模型状态待核对'))),
     h('div',{className:'prism-main-surface'},children),
@@ -227,22 +230,25 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
       if(key==='paper') {if(canSelectPaper&&onSelect(id)!==false)shortcut('library')}
       else shortcut(key);
     }}):null,
-    modal==='guide'?h(StudioGuide,{onDismiss:()=>setModal(''),move:key=>{setModal('');shortcut(key)}}):null,
+    modal==='guide'?h(StudioGuide,{project,onDismiss:()=>setModal(''),move:key=>{setModal('');shortcut(key)}}):null,
     modal==='volumes'?h(StudioOriginalVolumes,{key:project?.id||'',store,papers,project,onDismiss:()=>setModal('')}):null,
     modal==='storage'?h(StudioStorageDialog,{store,onDismiss:()=>setModal(''),onRestore,onArchive,openStorage,
       openVolumes:()=>setModal('volumes')}):null);
 }
 
-function StudioGuide({onDismiss,move}) {
+function StudioGuide({onDismiss,move,project}) {
   return h(StudioDialog,{name:'从一篇论文开始',onDismiss},
+    studioReaderMode?h('p',{className:'studio-notice'},'此窗口只在本机研读。资料保存在当前浏览器，清理网站数据前请导出。需要模型时，按快速开始安装 DSH 版。两个工作区各自保存，资料不会自动迁移。'):null,
     h('ol',{className:'studio-guide-list'},...[
       ['导入和阅读','把可信 PDF 拖到论文库，核对提取范围并保存原件。新建项目后，选择「加入当前项目」。','library'],
       ['选一个问题','创建计划，输入问题。可套用研究模板，调整每步任务和整篇输出要求。','planning'],
+      studioReaderMode?['对照原文','阅读时保留准确摘录，选定 PDF 文件页并查看表注。可预览研究任务，不会发给模型。','reading']:
       ['核对再发送','明确选择页码和执行端。先预览，确认后才发送。遇到中断请先查回原请求。','execution'],
+      studioReaderMode?['写下你的判断','把摘录关联到自己的判断，核实出处后采纳。在「判断与写作」导出阅读稿。',project?'notebook':'library']:
       ['写下你的判断','在已保存的答复中选一句，打开原页，关联依据。确认自己的判断后从「判断与写作」导出。','saved'],
     ].map(([title,text,key])=>h('li',{key},h('div',null,h('strong',null,title),h('p',null,text)),
       studioIconButton(prismUi.ArrowRight,'前往'+title,()=>move(key))))),
-    h('p',{className:'prism-muted'},'在工作台内按 Ctrl + K 查找论文。原文、草稿和记录按浏览器与本机档案保存，换设备前请先备份。'));
+    h('p',{className:'prism-muted'},'按 Ctrl + K 查找论文。换设备前请从「备份与恢复」分别下载项目便携备份和 PDF 原件分卷，另存未提交的草稿。'));
 }
 function StudioStorageDialog({onDismiss,store,onRestore,onArchive,openStorage,openVolumes}) {
   const go=fn=>{onDismiss();requestAnimationFrame(fn)};

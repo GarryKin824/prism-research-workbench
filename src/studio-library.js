@@ -30,18 +30,24 @@ function StudioLibraryHeading({ready,count,project,create,tool,setTool,staged,bl
         ()=>setTool(tool==='none'?'pdf':'none'),{className:tool==='none'?'prism-primary':'',disabled:blocked||staged,
           'aria-expanded':tool!=='none','aria-controls':'studio-import'}):null));
 }
-function StudioImportSources({tool,setTool,disabled,chooseFile}) {
+function StudioImportSources({tool,setTool,disabled,chooseFile,openArchive}) {
   const choices=[
     ['pdf',prismUi.FileUp,'PDF 论文','提取正文并保留原件'],
     ['text',prismUi.FileType2,'正文文件','TXT / Markdown'],
     ['bibliography',prismUi.BookMarked,'文献目录','RIS / BibTeX 书目'],
-    ['zotero',prismUi.Library,'Zotero','读取本机文献库'],
-    ['search',prismUi.Globe2,'在线检索','按关键词查书目'],
+    ...(studioReaderMode?[
+      ['archive',prismUi.FileArchive,'项目备份','只读查阅已存记录'],
+    ]:[
+      ['zotero',prismUi.Library,'Zotero','读取本机文献库'],
+      ['search',prismUi.Globe2,'在线检索','按关键词查书目'],
+    ]),
   ];
   return h('div',{className:'studio-source-list','aria-label':'论文导入方式',role:'group'},
     choices.filter(([id])=>id!=='pdf'||tool!=='pdf').map(([id,Icon,label,detail])=>{
       const caption=h('span',null,h('strong',null,label),h('small',null,detail));
       const mark=h('span',{className:'studio-source-mark','data-source':id},studioIcon(Icon,19));
+      if(id==='archive')return h('button',{type:'button',key:id,variant:'ghost',disabled,
+        className:'studio-source',onClick:openArchive},mark,caption);
       if(id==='text')return h('label',{className:'prism-file studio-source',key:id,'data-disabled':disabled,title:'UTF-8 正文，最大 512 KiB'},
         mark,caption,h('input',{type:'file','aria-label':'导入正文（TXT / Markdown）',accept:'.txt,.md,text/plain,text/markdown',onChange:event=>{
           if(!event.target.files?.length)return;setTool('text');chooseFile(event);
