@@ -1,0 +1,180 @@
+/* A master/detail view for results. Number and status are factual labels. */
+.prism-shell .studio-frame .prism-result-pane { padding:1rem 0; }
+.prism-shell .studio-frame .prism-results-surface .prism-view-heading { margin-block:0 .5rem; }
+.prism-shell .studio-frame :is(.studio-result-desk,.studio-notebook) h3 { font-size:1.0625rem; line-height:1.45; margin:0; }
+.prism-shell .studio-frame .studio-index-head {
+  display:flex; align-items:center; gap:.625rem; justify-content:space-between; flex-wrap:wrap; min-inline-size:0;
+}
+.prism-shell .studio-frame .studio-index-head :is(p,h3) { margin:0; }
+.prism-shell .studio-frame .studio-index-head p { margin-block-start:.25rem; font-size:.8125rem; }
+.prism-shell .studio-frame .studio-result-desk {
+  min-inline-size:0; padding-block-start:.5rem; display:grid; grid-template-columns:minmax(12.75rem,23%) minmax(0,1fr);
+  align-items:start; gap:var(--studio-edge);
+}
+.prism-shell .studio-frame .studio-results-index {
+  padding-inline-end:1.25rem; border-inline-end:var(--studio-border);
+  position:sticky; inset-block-start:0; max-block-size:calc(100dvb - 9rem); overflow:auto; scrollbar-width:thin;
+}
+.prism-shell .studio-frame .studio-results-index h3 { font-size:.9rem; }
+.prism-shell .studio-frame .studio-results-index .studio-index-head { align-items:baseline; margin-block-end:.875rem; }
+.prism-shell .studio-count { color:var(--prism-muted); font-variant-numeric:tabular-nums; }
+.prism-shell .studio-frame :is(.studio-results-index,.studio-sentences) input[type=search] { display:block; inline-size:100%; margin-block-end:.75rem; }
+.prism-shell .studio-frame :is(.studio-results-index,.studio-sentences,.studio-notebook) :is(ol,li) {
+  padding:0; margin:0; list-style:none; min-inline-size:0;
+}
+.prism-shell .studio-frame .studio-results-index ol { display:grid; gap:.4rem; }
+.prism-shell .studio-frame .studio-results-index li button {
+  border:1px solid transparent; display:grid; inline-size:100%; justify-items:start; justify-content:stretch; text-align:start;
+  padding:.625rem .8125rem; gap:.18rem; font-size:.875rem; white-space:normal; border-radius:var(--studio-radius);
+}
+.prism-shell .studio-frame .studio-results-index li button>span { color:var(--prism-muted); font-size:.775rem; font-weight:400; }
+.prism-shell .studio-frame .studio-results-index li button[aria-current] { background:var(--studio-selected); border-color:var(--prism-accent); color:var(--studio-green); }
+.prism-shell .studio-frame .studio-results-index .studio-index-date { font-variant-numeric:tabular-nums; }
+.prism-shell .studio-frame .studio-result-detail { container:studio-result / inline-size; min-inline-size:0; }
+.prism-shell .studio-frame .studio-result-detail > .studio-index-head { padding-block-end:.85rem; border-block-end:var(--studio-border); }
+.prism-shell .studio-frame .studio-answer {
+  font:400 1rem/1.85 var(--studio-sans); max-inline-size:83ch; margin-block:1rem 1.25rem;
+}
+.prism-shell .studio-frame .studio-answer :is(p,li) { font-size:1rem; line-height:1.85; }
+.prism-shell .studio-frame .studio-result-source { background:var(--studio-paper); border-radius:var(--studio-radius); padding:.75rem 1rem; border:var(--studio-border); }
+.prism-shell .studio-frame .studio-result-source .studio-actions { margin-block-start:.6rem; }
+.prism-shell .studio-frame .studio-ref-pages { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.125rem; }
+.prism-shell .studio-frame .studio-ref-pages button { color:var(--prism-accent); background:var(--prism-panel); border:var(--studio-border); min-block-size:1.8rem; font-variant-numeric:tabular-nums; min-inline-size:1.8rem; padding:.125rem .4rem; }
+.prism-shell .studio-frame :is(.studio-receipt,.studio-requirements-diff) { margin:0; border-block-end:var(--studio-border); font-size:.85rem; }
+.prism-shell .studio-frame :is(.studio-receipt,.studio-requirements-diff) summary { padding-inline:0; }
+.prism-shell .studio-frame .studio-preserve { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.875rem; }
+.prism-shell .studio-frame .studio-receipt pre { max-block-size:18rem; padding:1rem; background:var(--studio-paper); overflow:auto; }
+.prism-shell .studio-frame .studio-mini-notice { display:flex; flex-wrap:wrap; margin:.625rem 0; align-items:center; gap:.5rem; padding:.375rem .825rem; background:var(--studio-selected); color:var(--studio-green); border-radius:.5rem; }
+.prism-shell .studio-frame .studio-sentences { inline-size:min(44rem,95vi); }
+.prism-shell .studio-frame .studio-sentences li button {
+  display:flex; justify-content:space-between; gap:1rem; inline-size:100%; min-block-size:3rem; border-block-end:var(--studio-border);
+  padding:.75rem .625rem; text-align:start; white-space:pre-wrap; font-weight:400; font-size:.9375rem; line-height:1.7;
+}
+.prism-shell .studio-frame .studio-sentences li small { color:var(--studio-green); flex-shrink:0; }
+.prism-shell .studio-frame .studio-check { inline-size:min(72rem,95vi); max-inline-size:97vi; max-block-size:95dvb; container:study-check / inline-size; }
+.prism-shell .studio-frame .studio-check > .studio-dialog-body { padding:0; }
+.prism-shell .studio-check-grid { display:grid; grid-template-columns:minmax(0,.93fr) minmax(0,1fr); align-items:stretch; }
+.prism-shell .studio-check-left { background:var(--studio-paper); border-inline-end:var(--studio-border); }
+.prism-shell .studio-frame :is(.studio-check-left,.studio-check-fields) {
+  padding:1.375rem; grid-auto-rows:max-content; max-block-size:calc(94dvb - 9.5rem); overflow:auto; scrollbar-width:thin; overscroll-behavior:contain;
+}
+.prism-shell .studio-frame .studio-check-left>h3 { margin:0 0 1rem; font-size:1.0625rem; }
+.prism-shell .studio-frame .studio-check-left .studio-index-head { margin:1rem 0 .375rem; }
+.prism-shell .studio-frame .studio-check-left .studio-index-head h3 { font-size:.975rem; }
+.prism-shell .studio-frame .studio-claim { font-size:.875rem; border-block-end:var(--studio-border); padding-block-end:.5rem; }
+.prism-shell .studio-frame .studio-claim>small { font-weight:600; }
+.prism-shell .studio-frame .studio-claim blockquote { margin:.5rem 0; padding:.25rem .875rem; border-inline-start:3px solid var(--prism-accent); white-space:pre-wrap; font-size:1rem; line-height:1.7; overflow:auto; max-block-size:14rem; }
+.prism-shell .studio-frame .studio-attached { padding:.5rem 0; border-block-end:var(--studio-border); }
+.prism-shell .studio-frame .studio-attached .studio-index-head { font-size:.825rem; margin:0; }
+.prism-shell .studio-frame .studio-attached blockquote { border:0; margin:.375rem 0; padding:.5rem .625rem; background:var(--prism-panel); font-size:.875rem; white-space:pre-wrap; max-block-size:11rem; overflow:auto; border-radius:.375rem; }
+.prism-shell .studio-frame .studio-attached[data-picked] blockquote { border-inline-start:3px solid var(--prism-accent); }
+.prism-shell .studio-frame .studio-attached p { font-size:.875rem; }
+.prism-shell .studio-frame .studio-check-fields { display:grid; align-content:start; gap:.5rem; }
+.prism-shell .studio-frame .studio-check-fields :is(textarea,select,input:not([type=radio])) { min-inline-size:0; inline-size:100%; }
+.prism-shell .studio-frame .studio-check-fields textarea[data-slot=textarea] {
+  padding:.625rem .75rem; block-size:auto; min-block-size:4.625rem; max-block-size:17rem;
+  font-size:.938rem; line-height:1.65; resize:vertical; field-sizing:content;
+}
+.prism-shell .studio-frame .studio-check-fields textarea[rows="4"] { min-block-size:7.5rem; }
+.prism-shell .studio-frame .studio-check-fields textarea[rows="3"] { min-block-size:6rem; }
+.prism-shell .studio-frame .studio-relations { display:flex; flex-wrap:wrap; gap:.375rem; border:none; padding:0; margin:.375rem 0; }
+.prism-shell .studio-frame .studio-relations legend { font-weight:550; font-size:.875rem; margin-block-end:.375rem; }
+.prism-shell .studio-frame .studio-relations label[data-slot=label] {
+  display:inline-flex; align-items:center; flex-wrap:nowrap; gap:.325rem; font-size:.875rem; font-weight:450;
+  padding:.25rem .625rem; border:1px solid var(--studio-soft-border); border-radius:.475rem; min-block-size:var(--studio-hit);
+}
+.prism-shell .studio-frame .studio-relations label:has(input:checked) { border-color:var(--prism-accent); background:var(--studio-selected); color:var(--studio-green); }
+.prism-shell .studio-frame .studio-measures > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.75rem; }
+.prism-shell .studio-frame .studio-measures label[data-slot=label] { display:grid; align-content:start; gap:.25rem; }
+.prism-shell .studio-frame .studio-quantity-hints { padding:.625rem .75rem; background:var(--studio-caution); color:var(--prism-warn); border-radius:.5rem; }
+.prism-shell .studio-frame .studio-quantity-hints ul { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; margin:.25rem 0 0; }
+.prism-shell .studio-frame .studio-check>.studio-dialog-foot { gap:.5rem 1.125rem; }
+.prism-shell .studio-frame .studio-original-status [role=alert] { color:var(--prism-error); }
+@container study-check (inline-size < 50rem) {
+  .prism-shell .studio-check-grid { grid-template-columns:minmax(0,1fr); }
+  .prism-shell .studio-frame :is(.studio-check-left,.studio-check-fields) { max-block-size:none; overflow:visible; padding:1rem; }
+  .prism-shell .studio-frame .studio-check>.studio-dialog-foot { padding:.625rem .875rem; }
+  .prism-shell .studio-frame .studio-check>.studio-dialog-foot .studio-actions { margin-inline-start:auto; justify-content:end; gap:.25rem; }
+}
+@media (height < 36rem) {
+  .prism-shell .studio-frame :is(.studio-check-left,.studio-check-fields) { max-block-size:none; overflow:visible; }
+}
+
+.prism-shell .studio-notebook { display:grid; gap:1rem; }
+.prism-shell .studio-frame .studio-blank-notes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr)); gap:1.125rem; }
+.prism-shell .studio-frame .studio-blank-notes>div { padding:1.25rem; background:var(--studio-paper); border-radius:var(--studio-radius); }
+.prism-shell .studio-frame .studio-blank-notes>div>svg { color:var(--prism-accent); }
+.prism-shell .studio-frame .studio-blank-notes :is(h4,p) { margin:.5rem 0; }
+.prism-shell .studio-frame .studio-draft-list {
+  display:grid; gap:.25rem; font-size:.875rem; color:var(--studio-green); background:var(--studio-selected);
+  padding:.75rem 1rem; border-radius:var(--studio-radius);
+}
+.prism-shell .studio-frame .studio-draft-list button { color:inherit; justify-content:flex-start; white-space:normal; text-align:start; }
+.prism-shell .studio-frame .studio-note-filters {
+  display:grid; grid-template-columns:minmax(10rem,1.4fr) minmax(10rem,1fr) minmax(7.25rem,.55fr) auto;
+  align-items:center; gap:.5rem;
+}
+.prism-shell .studio-frame .studio-note-filters :is(input[type=search],select) { inline-size:100%; min-inline-size:0; }
+.prism-shell .studio-frame .studio-note-filters label { gap:.5rem; }
+.prism-shell .studio-frame .studio-note-rows { border-block-start:var(--studio-border); }
+.prism-shell .studio-frame .studio-note-rows>li {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:1rem; align-items:start;
+  border-block-end:var(--studio-border); padding:1rem .375rem;
+}
+.prism-shell .studio-frame .studio-note-rows li>input[type=checkbox] { margin-block-start:.25rem; }
+.prism-shell .studio-frame .studio-note-summary { display:grid; gap:.375rem; }
+.prism-shell .studio-frame .studio-note-summary>div { display:flex; flex-wrap:wrap; gap:.375rem 1rem; font-size:.8125rem; color:var(--prism-muted); align-items:center; }
+.prism-shell .studio-frame .studio-note-summary .studio-tag[data-status=pending] { color:var(--prism-warn); background:var(--studio-caution); }
+.prism-shell .studio-frame .studio-note-summary button { display:block; white-space:pre-wrap; text-align:start; font-size:1rem; font-weight:550; padding:.2rem 0; line-height:1.68; }
+.prism-shell .studio-frame .studio-note-summary button:hover { color:var(--prism-accent); background:none; }
+.prism-shell .studio-frame .studio-judgment-detail { inline-size:min(48rem,94vi); }
+.prism-shell .studio-frame .studio-judgment-detail .studio-index-head select { inline-size:auto; }
+.prism-shell .studio-judgment-body { white-space:pre-wrap; font-size:1.025rem; font-weight:550; }
+.prism-shell .studio-frame .studio-measure-list { display:grid; grid-template-columns:auto 1fr; gap:.625rem 1rem; }
+.prism-shell .studio-measure-list dt { color:var(--prism-muted); }
+.prism-shell .studio-measure-list dd { margin:0; }
+.prism-shell .studio-frame .studio-compare { inline-size:min(72rem,95vi); }
+.prism-shell .studio-frame .studio-share { inline-size:min(54rem,95vi); }
+.prism-shell .studio-frame .studio-share-tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:.875rem; margin-block-end:.875rem; }
+.prism-shell .studio-frame .studio-share-tools label[data-slot=label] { display:grid; gap:.375rem; }
+.prism-shell .studio-frame .studio-compare-scroll {
+  overflow:auto; max-inline-size:100%; max-block-size:60dvb; margin-block-start:1rem; border:var(--studio-border);
+  border-radius:var(--studio-radius); overscroll-behavior:contain;
+}
+.prism-shell .studio-frame .studio-compare-scroll table {
+  border-spacing:0; border-collapse:separate; margin:0; min-inline-size:100%; background:var(--prism-panel);
+  text-align:start; inline-size:max-content; table-layout:auto; max-inline-size:none; color:var(--prism-ink);
+}
+.prism-shell .studio-frame .studio-compare-scroll :is(td,th) {
+  vertical-align:top; white-space:pre-wrap; font-size:.875rem; text-align:start; padding:.625rem .75rem;
+  border:0; border-inline-end:var(--studio-border); border-block-end:var(--studio-border); min-inline-size:7rem;
+  max-inline-size:min(40cqi,21rem); overflow-wrap:anywhere;
+}
+.prism-shell .studio-frame .studio-compare-scroll th { font-weight:600; position:sticky; z-index:1; background:var(--studio-paper); }
+.prism-shell .studio-compare-scroll thead th { inset-block-start:0; }
+.prism-shell .studio-compare-scroll tbody th { inset-inline-start:0; }
+.prism-shell .studio-compare-scroll th small { font-weight:400; margin-block-start:.25rem; display:block; }
+.prism-shell .studio-frame .studio-compare .studio-compare-scroll th:first-child { max-inline-size:8rem; min-inline-size:6rem; inset-inline-start:0; }
+.prism-shell .studio-frame .studio-compare .studio-compare-scroll thead th:first-child { z-index:2; }
+.prism-shell .studio-frame .studio-compare-scroll tr[data-conflict] :is(th,td) { background:var(--studio-caution); }
+.prism-shell .studio-frame .studio-reading-copy { margin:1rem auto; padding:1.5rem; max-inline-size:46rem; border:var(--studio-border); border-radius:.5rem; }
+.prism-shell .studio-frame .studio-reading-copy h3 { margin:0 0 1rem; font-size:1.35rem; }
+.prism-shell .studio-frame .studio-reading-copy h4 { font-size:1.04rem; margin:1.25rem 0 .5rem; color:var(--studio-green); }
+.prism-shell .studio-frame .studio-reading-copy p { margin:.4rem 0; white-space:pre-wrap; }
+.prism-shell .studio-frame .studio-reading-copy [data-kind=Conclusion] { font-weight:600; font-size:1.04rem; }
+.prism-shell .studio-frame .studio-reading-copy [data-kind=Reference] { font-size:.83rem; color:var(--prism-muted); }
+@container (inline-size < 51rem) {
+  .prism-shell .studio-frame .studio-result-desk { grid-template-columns:minmax(0,1fr); gap:1rem; }
+  .prism-shell .studio-frame .studio-results-index { position:static; border:0; padding:.1875rem; max-block-size:none; }
+  .prism-shell .studio-frame .studio-results-index ol {
+    display:flex; gap:.5rem; overflow-x:auto; padding:.25rem; scroll-snap-type:inline proximity; scrollbar-width:thin;
+  }
+  .prism-shell .studio-frame .studio-results-index ol li { flex:0 0 13rem; scroll-snap-align:start; }
+  .prism-shell .studio-frame .studio-results-index ol li button { padding:.5rem .625rem; }
+  .prism-shell .studio-frame .studio-results-index .studio-index-head { margin-block-end:.25rem; }
+  .prism-shell .studio-frame .studio-note-filters { grid-template-columns:minmax(0,1fr) auto; }
+  .prism-shell .studio-frame .studio-note-filters :is(input[type=search],select:first-of-type) { grid-column:1/-1; }
+  .prism-shell .studio-frame .studio-note-rows>li { grid-template-columns:auto 1fr; gap:.75rem; }
+  .prism-shell .studio-frame .studio-note-rows .studio-actions { grid-column:2; }
+  .prism-shell .studio-frame .studio-reading-copy { padding:1rem; }
+}

@@ -61,7 +61,7 @@ export function createInstanceManualResultsController({store,storage,projectId,c
   if(execution){
    await validateWorkbenchExecution(execution,namespace,projectId,crypto);
    assertWorkbenchExecutionSource(execution,{...binding,promptVersion:current.node.promptVersion,documentSha256,
-    prompt:current.node.prompt,documentText:paper.document?.text,outputRequirementsHistory:current.instance.outputRequirements});
+    prompt:current.node.prompt,documentText:paper.document?.text,pdfText:paper.document?.pdfText,outputRequirementsHistory:current.instance.outputRequirements});
    const rows=await readWorkbenchExecutions(storage.getItem(workbenchExecutionKey(namespace,projectId)),namespace,projectId,crypto);
    if(!rows.records.some(row=>JSON.stringify(row)===JSON.stringify(execution)))fail('INSTANCE_RESULTS_EXECUTION_MISSING');
    if(state.records.some(row=>row.execution?.input.requestId===execution.input.requestId))fail('INSTANCE_RESULTS_EXECUTION_ALREADY_SAVED');

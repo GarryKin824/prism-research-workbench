@@ -2,6 +2,7 @@ import {readInstanceManualResults} from './instance-manual-results.mjs';
 import {readInstanceReviewDecisions} from './instance-review-decisions.mjs';
 import {readInstanceFindingsLedger} from './instance-findings.mjs';
 import {assertWorkbenchExecutionSource,assertWorkbenchExecutionReferences,readWorkbenchExecutions} from './workbench-model-execution.mjs';
+import {readStudyBook} from './study-notebook.mjs';
 import {sha256} from './custom-core.mjs';
 
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join()===keys.split(',').sort().join();
@@ -28,10 +29,10 @@ export async function inspectInstanceResearchAnnex(entries,view,namespace,crypto
  async function executionSource(record,projectId,results,reviews){
   const target=record.input.target,{instance,node,paper}=sourceFor(target,projectId);
   if(node.kind!==(record.mode==='review'?'review':'work'))fail('INSTANCE_ANNEX_EXECUTION_NODE');
-  assertWorkbenchExecutionSource(record,{target,sourceSha256:instance.sourceSha256,
+  assertWorkbenchExecutionSource(record,{target,paperTitle:paper.title,sourceSha256:instance.sourceSha256,
    projectRevisionSha256:instance.projectRevisionSha256,promptSha256:await sha256(node.prompt,crypto),
    promptVersion:node.promptVersion,documentSha256:paper.document?.sha256??null,prompt:node.prompt,
-   documentText:paper.document?.text,outputRequirementsHistory:instance.outputRequirements});
+   documentText:paper.document?.text,pdfText:paper.document?.pdfText,outputRequirementsHistory:instance.outputRequirements});
   assertWorkbenchExecutionReferences(record,results?.records??[],reviews?.records??[],node);
  }
 
@@ -51,7 +52,8 @@ export async function inspectInstanceResearchAnnex(entries,view,namespace,crypto
  const result=[];
  for(const entry of entries){
   const hasExecutions=Object.hasOwn(entry??{},'executionsRaw');
-  const fields=['resultsRaw','reviewsRaw','findingsRaw',...(hasExecutions?['executionsRaw']:[])];
+  const hasJudgments=Object.hasOwn(entry??{},'judgmentsRaw');
+  const fields=['resultsRaw','reviewsRaw','findingsRaw',...(hasExecutions?['executionsRaw']:[]),...(hasJudgments?['judgmentsRaw']:[])];
   if(!exact(entry,['projectId',...fields].join(','))||!ids.includes(entry.projectId)
      ||fields.some(key=>!(entry[key]===null||typeof entry[key]==='string'&&bytes(entry[key])<=2*1024*1024)))fail('INSTANCE_ANNEX_COMPONENT');
   const {projectId,resultsRaw,reviewsRaw,findingsRaw,executionsRaw}=entry;
@@ -79,7 +81,8 @@ export async function inspectInstanceResearchAnnex(entries,view,namespace,crypto
       ||await sha256(document.text,crypto)!==evidence.documentSha256||document.sha256!==evidence.documentSha256
       ||!document.text.includes(evidence.quote))fail('INSTANCE_ANNEX_QUOTE_SOURCE_MISMATCH');
   }
-  result.push({...entry,results,reviews,findings,...(hasExecutions?{executions}:{}),authority:'none',
+  const judgments=hasJudgments?readStudyBook(entry.judgmentsRaw,{namespace,projectId},results?.records??[]):null;
+  result.push({...entry,results,reviews,findings,...(hasJudgments?{judgments}:{}),...(hasExecutions?{executions}:{}),authority:'none',
    historyOnly:true,currentSourceChecked:false,restoresApprovals:false,restoresIntent:false});
  }
  return {entries:result,authority:'none',readOnly:true,historyOnly:true,authenticated:false,executionAllowed:false,restoresApprovals:false,restoresIntent:false};

@@ -1,10 +1,29 @@
-function ProjectPlanningPanel({store,onProject,onApplied,disabled,hostWorkbench,onApplicationNavigate,onMembershipChanged,applicationScopeToken='',guided=false}){
+function ProjectPlanningPanel({store,onProject,onApplied,projectChooser=null,selectedPaper=null,disabled,hostWorkbench,onApplicationNavigate,onMembershipChanged,applicationScopeToken='',guided=false}){
  const lock=typeof navigator!=='undefined'&&typeof navigator.locks?.request==='function'?(n,f)=>navigator.locks.request(n,{mode:'exclusive'},f):undefined;
  const [reload,setReload]=React.useState(0),ctl=React.useMemo(()=>createProjectPlanningController({store,storage:localStorage,withLock:lock,hostBridge:hostWorkbench}),[store,reload,hostWorkbench]),owner=React.useRef(ctl);owner.current=ctl;const live=React.useRef(false),[info,setInfo]=React.useState(null),[projectId,setProjectId]=React.useState(''),projectOwner=React.useRef(projectId),epoch=React.useRef(0);if(projectOwner.current!==projectId){projectOwner.current=projectId;epoch.current++}const operationEpoch=epoch.current,disabledRef=React.useRef(disabled);disabledRef.current=disabled;
  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[title,setTitle]=React.useState(''),[goal,setGoal]=React.useState(''),[definition,setDefinition]=React.useState(projectPlanningCore.defaultProjectDefinition),[target,setTarget]=React.useState('DSH'),[request,setRequest]=React.useState(''),[selectedHistory,setSelectedHistory]=React.useState([]),[scope,setScope]=React.useState({title:false,goal:false,template:false}),[suggestion,setSuggestion]=React.useState(''),[payload,setPayload]=React.useState(''),[paperId,setPaperId]=React.useState(''),[preview,setPreview]=React.useState(null),[ack,setAck]=React.useState(false);
  const owned=()=>live.current&&owner.current===ctl,current=()=>owned()&&epoch.current===operationEpoch;const head=info?projectPlanningCore.latestProject(info.state,projectId):null;
  const [saveStatus,setSaveStatus]=React.useState('');
  const goalAnnouncement=usePrismFieldAnnouncement();
+ const [joinPaper,setJoinPaper]=React.useState(null);
+ const paperBinding=row=>row?JSON.stringify([row.id,row.title,row.document?.sha256??null]):null;
+ const mayJoin=!!(guided&&!head&&selectedPaper);
+ const joining=mayJoin&&joinPaper===paperBinding(selectedPaper);
+ const pendingJoin=React.useRef(null),goalField=React.useRef(null);
+ React.useEffect(()=>{if(!joining&&joinPaper)setJoinPaper(null)},[selectedPaper?.id,head?.sha256]);
+ async function linkNewProject(id,row,revision) {
+  const link=createProjectLibraryController({store,storage:localStorage,withLock:lock});
+  await link.initialize();
+  const view=await link.snapshot(id);
+  const matches=()=>current()&&!disabledRef.current&&paperBinding(row)===paperBinding(store.getSnapshot().papers.find(item=>item.id===row.id));
+  if(!matches()||view.project.revisions.at(-1).sha256!==revision||view.paperIds.length)throw Error('PROJECT_LINK_CHANGED');
+  const proposed=await link.prepare({projectId:id,paperIds:[row.id]});
+  view.stable();
+  if(proposed.diff.added.length!==1||proposed.diff.removed.length||proposed.diff.retained.length||
+     proposed.diff.added[0].id!==row.id)throw Error('PROJECT_LINK_CHANGED');
+  const result=await link.confirm(proposed,matches);
+  if(!result.paperIds.includes(row.id))throw Error('PROJECT_LINK_CHANGED');
+ }
  const previewHeading=React.useRef(null),projectHeading=React.useRef(null);
  React.useLayoutEffect(()=>{if(guided&&preview)previewHeading.current?.focus()},[guided,preview]);
 
@@ -47,10 +66,11 @@ function ProjectPlanningPanel({store,onProject,onApplied,disabled,hostWorkbench,
  }
  async function readDraft(e){const file=e.target.files?.[0];e.target.value='';if(!file)return;const token=++draftRead.current,startBinding=binding;setDraftImport(null);setDraftApplyConsent(false);setDraftImportError('');try{if(!Number.isSafeInteger(file.size)||file.size<1||file.size>projectDraftCore.PROJECT_DRAFT_LIMIT)throw Error('草稿文件须为1字节至2MiB');const bytes=await file.arrayBuffer();if(!draftCurrent(token,startBinding))return;if(bytes.byteLength!==file.size)throw Error('草稿文件大小变化');const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes),packet=projectDraftCore.parseProjectDraft(raw);let mismatch='';try{projectDraftCore.matchProjectDraft(packet,draftContext());const s=await checkDraftStorage(JSON.parse(startBinding));s.stable?.()}catch(e){mismatch=e.message}if(!draftCurrent(token,startBinding))return;setDraftImport({raw,packet,binding:startBinding});setDraftImportError(mismatch);setError(mismatch?'仅供只读查看：原项目/版本或当前存储无法核验，不能填入；可手工核对原文字。':'仅在内存预览，尚未填表或保存。')}catch(e){if(draftCurrent(token,startBinding))setError('无法打开项目草稿：'+e.message)}}
  async function applyDraft(){const token=draftRead.current;try{if(!draftApplyConsent||!draftImport||draftImportError||draftImport.binding!==binding)throw Error('PROJECT_DRAFT_PREVIEW_STALE');store.assertCurrentStorage();const f=projectDraftCore.matchProjectDraft(draftImport.packet,draftContext()),s=await checkDraftStorage(JSON.parse(binding));if(!current()||!draftCurrent(token,binding))return;if(!confirmLeave())return;s.stable?.();invalidate();setTitle(f.title);setGoal(f.goal);setDefinition(f.definition);setTarget(f.target);setRequest(f.request);setScope(f.scope);setSuggestion(f.suggestion);setSelectedHistory(f.selectedHistory);setPaperId(f.paperId);setDraftImport(null);setDraftApplyConsent(false);setDraftImportError('');setError('已填入本页表单；未保存、未应用模板、未发送。')}catch(e){if(owned()&&token===draftRead.current)setError(e.message)}}
- React.useEffect(()=>{live.current=true;setInfo(null);setBusy(false);setError('');setPreview(null);setPayload('');ctl.initialize().then(s=>{if(owned()){setInfo(s);setProjectId(s.state.projects[0]?.id||'');resetDraft(s.state.projects[0]?.revisions.at(-1)??null)}}).catch(e=>{if(owned())setError(e.message)});const unsub=store.subscribe?.(()=>{if(!owned())return;try{store.assertCurrentStorage();setInfo(old=>old?{...old,papers:JSON.parse(JSON.stringify(store.getSnapshot().papers))}:old)}catch(e){setError(e.message)}});return()=>{live.current=false;epoch.current++;unsub?.()}},[ctl]);
+ React.useEffect(()=>{live.current=true;setInfo(null);setBusy(false);setError('');setPreview(null);setPayload('');ctl.initialize().then(s=>{if(owned()){setInfo(s);const recent=guided?studioPosition(store).projectId:null;const first=recent===''?null:s.state.projects.find(item=>item.id===recent)??s.state.projects[0];setProjectId(first?.id||'');resetDraft(first?.revisions.at(-1)??null)}}).catch(e=>{if(owned())setError(e.message)});const unsub=store.subscribe?.(()=>{if(!owned())return;try{store.assertCurrentStorage();setInfo(old=>old?{...old,papers:JSON.parse(JSON.stringify(store.getSnapshot().papers))}:old)}catch(e){setError(e.message)}});return()=>{live.current=false;epoch.current++;unsub?.()}},[ctl]);
  function resetDraft(h){draftRead.current++;setDraftImportError('');setTarget('DSH');setDraftImport(null);setDraftApplyConsent(false);setDraftPreview(null);setDraftConsent(false);setSelectedHistory([]);setPreview(null);setAck(false);setPayload('');setIncludePlanContract(false);setTitle(h?.title||'');setGoal(h?.goal||'');setScope({title:false,goal:false,template:false});setRequest('');setSuggestion('');setPaperId('');setDefinition(h?.templateRaw?(()=>{const g=JSON.parse(h.templateRaw).state.graphs.at(-1);return {nodes:g.nodes.map(({promptVersion,...n})=>n),policy:g.policy}})():projectPlanningCore.defaultProjectDefinition())}
  React.useEffect(()=>{setBusy(false);setError('');resetDraft(head)},[projectId]);
- React.useEffect(()=>{onProject?.(head?{id:projectId,title:head.title,templateVersion:head.templateVersion,revisionSha256:head.sha256}:null,!!info)},[projectId,head?.sha256,!!info]);
+ React.useEffect(()=>{onProject?.(head?{id:projectId,title:head.title,goal:head.goal,templateVersion:head.templateVersion,revisionSha256:head.sha256}:null,!!info,
+  info?.state.projects.map(row=>({id:row.id,title:row.revisions.at(-1).title}))??[])},[projectId,head?.sha256,!!info]);
  async function run(fn){if(busy||!current())return;setBusy(true);setError('');try{await fn()}catch(e){if(current()){setError(e.message);setPreview(null)}}finally{if(current())setBusy(false)}}
  function invalidate(){epoch.current++;draftRead.current++;setDraftConsent(false);setDraftPreview(p=>p?{...p,stale:true}:null);setDraftImport(null);setDraftApplyConsent(false);setDraftImportError('');ctl.cancel?.(preview);setPreview(null);setAck(false);setPayload('')}function editNode(i,k,v){invalidate();setDefinition(d=>({...d,nodes:d.nodes.map((n,j)=>j===i?{...n,[k]:v}:n)}))}function referencedTemplateNode(id){return definition.nodes.some(n=>n.id!==id&&(n.dependsOn.includes(id)||n.reviewTarget===id))||definition.policy.checkpoints.includes(id)||definition.policy.completion.nodeIds.includes(id)||definition.policy.completion.reviewIds.includes(id)}
  function rejectReferencedNode(id){if(!referencedTemplateNode(id))return false;setError('此模板节点仍被依赖、审核目标、确认点或完成条件引用。请先明确调整这些引用，再删除或改变类型；未自动改写依赖或完成条件。');return true}
@@ -66,18 +86,32 @@ function ProjectPlanningPanel({store,onProject,onApplied,disabled,hostWorkbench,
   if(!isSuggestionCurrent())return false;s.stable();invalidate();setDefinition(JSON.parse(JSON.stringify(nextDefinition)));setError('外部未核验建议已填入步骤草稿；尚未保存模板、应用论文或执行。');return true;
  }
  const prepare=q=>run(async()=>{const p=await ctl.prepare({...base(),...q});if(current()){setPreview(p);setAck(false)}});
- const projectSelect=h('label',null,'当前项目',h('select',{'aria-label':'当前项目',style:field,disabled:busy||!info,value:projectId,onChange:e=>{if(e.target.value===projectId)return;if(!askOtherPlanning()||!confirmLeave()){e.target.value=projectId;return;}draftRead.current++;invalidate();setProjectId(e.target.value)}},h('option',{value:''},guided?'新建项目':'新建项目（无需论文）'),info?.state.projects.map(p=>h('option',{key:p.id,value:p.id},p.revisions.at(-1).title))));
+ function chooseProject(id) {
+  if(busy || !info || id && !info.state.projects.some(p=>p.id===id)) return false;
+  if(id===projectId)return true;
+  if(!askOtherPlanning()||!confirmLeave())return false;
+  draftRead.current++;invalidate();setJoinPaper(null);setSaveStatus('');setProjectId(id);return true;
+ }
+ React.useImperativeHandle(projectChooser,()=>({select:chooseProject,seed:row=>{
+   if(!mayJoin||locked||paperBinding(row)!==paperBinding(selectedPaper))return false;
+   invalidate();setJoinPaper(paperBinding(row));setTitle(value=>value||row.title.slice(0,500));return true;
+  }}));
+ const projectSelect=h('label',null,'当前项目',h('select',{'aria-label':'当前项目',style:field,disabled:busy||!info,value:projectId,onChange:e=>{if(!chooseProject(e.target.value))e.target.value=projectId}},h('option',{value:''},guided?'新建项目':'新建项目（无需论文）'),info?.state.projects.map(p=>h('option',{key:p.id,value:p.id},p.revisions.at(-1).title))));
  const tool=(label,content)=>guided&&content?guidedDisclosure(label,content):content;
  const goalEditor=guided?h('form',{className:'prism-form','aria-label':head?'编辑项目目标':'创建项目',onSubmit:event=>{
   event.preventDefault();
   if(locked||!title.trim()||!goal.trim())return;
   setSaveStatus('');
+  pendingJoin.current=joining?selectedPaper:null;
   prepare({kind:'goal',title,goal});
  }},
   goalAnnouncement.region,
-  h(PrismRequiredText,{key:projectId+':title',label:'项目标题',name:'title',message:'请输入项目标题。',maxLength:500,disabled:locked,value:title,
+  mayJoin?h('label',{className:'studio-project-source'},h('input',{type:'checkbox',checked:joining,disabled:locked,
+    onChange:e=>{invalidate();setJoinPaper(e.target.checked?paperBinding(selectedPaper):null)}}),
+    h('span',null,'建好项目后加入当前论文',h('small',null,selectedPaper.title))):null,
+  h(PrismRequiredText,{key:projectId+':title',label:'项目标题',name:'title',placeholder:'例如，河岸疏伐与水温变化',message:'请输入项目标题。',maxLength:500,disabled:locked,value:title,
    onFieldError:goalAnnouncement.say,onChange:e=>{invalidate();setSaveStatus('');setTitle(e.target.value)}}),
-  h(PrismRequiredText,{key:projectId+':goal',as:'textarea',label:'项目目标',name:'goal',message:'请输入研究目标。',rows:4,maxLength:12000,disabled:locked,value:goal,
+  h(PrismRequiredText,{key:projectId+':goal',as:'textarea',label:'项目目标',name:'goal',inputRef:goalField,placeholder:'你想核对什么判断？需要比较哪些对象和时期？',message:'请输入研究目标。',rows:4,maxLength:12000,disabled:locked,value:goal,
    onFieldError:goalAnnouncement.say,onChange:e=>{invalidate();setSaveStatus('');setGoal(e.target.value)}}),
   h('div',{className:'prism-actions'},h('button',{type:'submit',className:!head?'prism-primary':undefined,disabled:locked},head?'预览目标更新':'预览创建项目')))
   :h(React.Fragment,null,h('label',null,'项目标题',h('input',{'aria-label':'项目标题',style:field,maxLength:500,disabled:locked,value:title,onChange:e=>{invalidate();setTitle(e.target.value)}})),
@@ -86,23 +120,35 @@ function ProjectPlanningPanel({store,onProject,onApplied,disabled,hostWorkbench,
  function savePreview(){
   return run(async()=>{
    const applied=preview.kind==='apply-project-template',savedKind=preview.record.kind,id=preview.projectId,appliedPaper=preview.record.application?.paperId;
-   const s=await ctl.confirm(preview,()=>current()&&!disabledRef.current);
+   const source=guided&&!head&&savedKind==='goal'?pendingJoin.current:null;
+   const admissible=()=>!source||joining&&paperBinding(source)===paperBinding(store.getSnapshot().papers.find(item=>item.id===source.id));
+   if(!admissible())throw Error('待加入论文已变化，请重新核对项目预览。');
+   const s=await ctl.confirm(preview,()=>current()&&!disabledRef.current&&admissible());
+   let linked=false;
+   if(source){
+    try{await linkNewProject(id,source,projectPlanningCore.latestProject(s.state,id).sha256);linked=true}
+    catch{if(owned())setError('项目已保存，论文关联尚未确认。请在论文库检查「管理项目论文」，无需重建项目。')}
+   }
    if(!current())return;
    setInfo(s);setProjectId(id);setPreview(null);
    if(!applied&&savedKind==='discussion'){setRequest('');setSuggestion('');setPayload('');setSelectedHistory([]);setScope({title:false,goal:false,template:false})}
    if(applied){setError('已创建共享论文流程版本，非项目隔离副本；未运行、未发送，未自动关联或入队。');onApplied?.(appliedPaper)}
    if(guided&&savedKind==='goal'){
-    setSaveStatus('项目目标已保存。');
+    setSaveStatus(linked?'已建立项目并加入论文。':'项目目标已保存。');
+    pendingJoin.current=null;setJoinPaper(null);if(linked)onMembershipChanged?.();
     projectHeading.current?.focus({preventScroll:true});
    }
   });
  }
- return h('section',{'data-testid':'project-planning',className:guided?'prism-tile':undefined,style:guided?undefined:{...box,marginBottom:20}},
-  h('h2',{ref:projectHeading,tabIndex:guided?-1:undefined},guided?'项目':'项目目标与总体步骤模板'),
+ return h('section',{'data-testid':'project-planning',className:guided?'prism-tile studio-project-plan':undefined,'data-new':guided&&!head,style:guided?undefined:{...box,marginBottom:20}},
+  h('h2',{className:guided&&head?'studio-sr-only':undefined,ref:projectHeading,tabIndex:guided?-1:undefined},guided?(head?'项目':'新建项目'):'项目目标与总体步骤模板'),
   !guided?h('p',null,'可独立设置项目目标、模板和论文关联。'):null,
-  projectSelect,error?h('p',{role:'alert'},error):null,!lock?h('p',{role:'alert'},'本环境缺少独占锁，暂无法保存项目。'):null,
+  !guided||(!head&&!!info?.state.projects.length)?projectSelect:null,error?h('p',{role:'alert'},error):null,!lock?h('p',{role:'alert'},'本环境缺少独占锁，暂无法保存项目。'):null,
   guided?h('div',{role:'status'},saveStatus):null,
-  guided&&head?guidedDisclosure('编辑项目目标',goalEditor):goalEditor,
+  guided&&head?guidedDisclosure('项目设置',h(React.Fragment,null,projectSelect,goalEditor),{'data-testid':'studio-project-settings'}):
+   guided?h('div',{className:'studio-project-start'},goalEditor,h(StudioStudyExamples,{
+    onUse:example=>{invalidate();setGoal(old=>old.includes(example)?old:(old.trim()?old+'\n':'')+example);goalField.current?.focus()},
+    disabled:locked||goal.length>11800})):goalEditor,
  h('details',{open:guided?undefined:true,className:guided?'prism-support':undefined},guided?h('summary',null,'项目模板、讨论与历史'):null,
  h('button',{disabled:busy,onClick:()=>{if((projectId===(info?.state.projects[0]?.id||'')||askOtherPlanning())&&confirmLeave()){draftRead.current++;setReload(x=>x+1)}}},'重新读取项目'),
     tool('项目文件',typeof ProjectTransferPanel==='function'?h(ProjectTransferPanel,{ctl,store,contextKey:binding+':'+JSON.stringify(info?.state),disabled:disabled||busy||!info}):null),
@@ -115,5 +161,6 @@ function ProjectPlanningPanel({store,onProject,onApplied,disabled,hostWorkbench,
  h('details',{'data-testid':'project-application'},h('summary',null,'将已确认模板应用到论文'),h('p',null,'先保存固定模板应用方案，再单独确认落地图版本。不会自动关联项目或入队；同一论文的图与研究状态由所有关联项目共享，应用可能影响其他项目。已有图只追加版本，旧运行保留；历史节点冲突会拒绝，不暗中改ID或覆盖。活跃运行/队列占用时禁止应用。'),h('select',{'aria-label':'模板目标论文',style:field,value:paperId,disabled:locked,onChange:e=>{invalidate();setPaperId(e.target.value)}},h('option',{value:''},info.papers.length?'明确选择目标论文':'尚无论文，可先保留项目/模板'),info.papers.map(p=>h('option',{key:p.id,value:p.id},p.title+' ['+p.id+']'))),h('button',{disabled:locked||!paperId||!head.templateRaw,onClick:()=>prepare({kind:'application',paperId})},'预览固定模板应用方案'),head.application?h('div',null,h('p',null,'已保存应用方案，目标论文ID：',head.application.paperId,'；落地状态需核查工作流历史，保存方案本身不表示已应用。'),h('button',{disabled:locked,onClick:()=>run(async()=>{const p=await ctl.prepareApply(projectId,head.id);if(current()){setPreview(p);setAck(false)}})},'核查并预览落地图版本')):null,typeof ProjectApplicationFlowPanel==='function'?h(ProjectApplicationFlowPanel,{store,projectId,paperId,contextKey:JSON.stringify([head.sha256,applicationScopeToken]),disabled:locked,onMembershipChanged,onNavigate:onApplicationNavigate}):null),
  h('details',null,h('summary',null,'不可覆盖的项目历史'),info.state.projects.find(p=>p.id===projectId)?.revisions.map(r=>h('div',{key:r.id},h('p',null,'#'+r.seq+' '+r.kind+' · 模板v'+r.templateVersion+' · '+r.time),h('p',null,r.discussion?.suggestion||r.goal),h('small',null,r.sha256))))) :null,
  null),
- preview?h('section',{'data-testid':'project-planning-preview'},h('h3',{ref:previewHeading,tabIndex:guided?-1:undefined},preview.kind==='apply-project-template'?'最后确认：创建目标论文图版本（不运行）':preview.record.kind==='application'?'保存固定应用方案，不改变论文图':'确认项目记录/模板新版本'),guided&&preview.record.kind==='goal'?h('div',null,h('strong',null,title),h('p',null,goal)):h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:350,overflow:'auto'}},JSON.stringify(preview.diff,null,2)),preview.sharedUse?h('section',{'data-testid':'project-application-shared-impact'},h('p',null,preview.sharedUse.notice||'共享论文流程，非项目隔离副本；请核对所有已关联项目。'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify({sharedUse:preview.sharedUse,affectedProjects:preview.affectedProjects},null,2))):null,h('label',{className:guided?'prism-check':undefined},h('input',{'aria-label':'确认项目差异',type:'checkbox',checked:ack,disabled:busy,onChange:e=>setAck(e.target.checked)}),'我已核对目标、模板及差异；不授权运行或外发'),h('div',{className:guided?'prism-actions':undefined},h('button',{type:'button',className:guided?'prism-primary':undefined,disabled:locked||!ack,onClick:savePreview},guided&&preview.record.kind==='goal'?'保存项目':'确认当前项目动作'),h('button',{type:'button',disabled:busy,onClick:()=>{invalidate();if(guided)projectHeading.current?.focus()}},'取消项目预览'))):null);
+ preview?h('section',{'data-testid':'project-planning-preview'},h('h3',{ref:previewHeading,tabIndex:guided?-1:undefined},preview.kind==='apply-project-template'?'最后确认：创建目标论文图版本（不运行）':preview.record.kind==='application'?'保存固定应用方案，不改变论文图':guided&&preview.record.kind==='goal'?'确认项目内容':'确认项目记录/模板新版本'),guided&&preview.record.kind==='goal'?h('div',null,h('strong',null,title),h('p',{style:{whiteSpace:'pre-wrap'}},goal),
+   !head&&pendingJoin.current?h('p',null,'保存后加入论文 · ',pendingJoin.current.title):null):h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:350,overflow:'auto'}},JSON.stringify(preview.diff,null,2)),preview.sharedUse?h('section',{'data-testid':'project-application-shared-impact'},h('p',null,preview.sharedUse.notice||'共享论文流程，非项目隔离副本；请核对所有已关联项目。'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify({sharedUse:preview.sharedUse,affectedProjects:preview.affectedProjects},null,2))):null,h('label',{className:guided?'prism-check':undefined},h('input',{'aria-label':'确认项目差异',type:'checkbox',checked:ack,disabled:busy,onChange:e=>setAck(e.target.checked)}),guided&&preview.record.kind==='goal'?'已核对项目内容，仅保存到本机':'我已核对目标、模板及差异；不授权运行或外发'),h('div',{className:guided?'prism-actions':undefined},h('button',{type:'button',className:guided?'prism-primary':undefined,disabled:locked||!ack,onClick:savePreview},guided&&preview.record.kind==='goal'?'保存项目':'确认当前项目动作'),h('button',{type:'button',disabled:busy,onClick:()=>{invalidate();if(guided)projectHeading.current?.focus()}},'取消项目预览'))):null);
 }

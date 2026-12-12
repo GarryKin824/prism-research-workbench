@@ -89,13 +89,13 @@ export function createWorkspaceRecoveryHandler({ directory, namespace, admit }) 
       const current = await read('current');
       // A tab still running exp.3 can read the shared browser marker after upgrade.
       // Preserve the richer checkpoint even when that old tab supplies a valid base.
-      if (current?.summary.version === 2 && summary.version === 1) {
+      if (current && current.summary.version > summary.version) {
         return respond(409, { code: 'RECOVERY_OLD_CLIENT' });
       }
       if (current?.fingerprint === fingerprint) return respond(200, await status());
       if ((current?.fingerprint ?? 'none') !== expected) return respond(409, { code: 'RECOVERY_CONFLICT' });
       await mkdir(directory, { recursive: true, mode: 0o700 });
-      if (summary.version === 2) {
+      if (summary.version >= 2) {
         for (const [i,name] of ['current','previous'].entries()) {
           const old = await read(name,true);
           if (old?.summary.version !== 1 || await read(archiveNames[i],true)) continue;

@@ -39,9 +39,10 @@ function InstanceReviewDecisionPanel({store,target,verifyNavigation,disabled,pap
   if(!document||document.sha256!==execution.documentSha256)return h('p',{role:'status'},'本次正文来源待核对。');
   const range=execution.basis?.range;
   try{
+   if (range?.kind) workbenchModelCore.checkPageSet(range,document);
    const text=workbenchModelCore.workbenchEvidenceText(document.text,range);
    return h('details',null,h('summary',null,range?'核对本次使用的正文片段':'核对本次使用的正文'),
-    h('p',null,document.filename||paper.title,range?' · 正文文本位置 '+(range.start+1)+'–'+range.end:''),
+    h('p',null,document.filename||paper.title,range?.kind?' · PDF 文件内第 '+workbenchModelCore.pageListLabel(range.items.map(item=>item.page))+' 页':range?' · 正文文本位置 '+(range.start+1)+'–'+range.end:''),
     h('pre',{style:{maxHeight:280,whiteSpace:'pre-wrap',overflowWrap:'anywhere',overflow:'auto'}},text));
   }catch{return h('p',{role:'status'},'本次正文片段位置待核对。')}
  }

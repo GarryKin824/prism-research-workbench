@@ -1,3 +1,4 @@
+import {studyKey} from './study-notebook.mjs';
 import {loadProjects} from './project-planning-core.mjs';
 import {createInstanceManualResultsController} from './instance-manual-results.mjs';
 import {createInstanceReviewDecisionsController} from './instance-review-decisions.mjs';
@@ -77,7 +78,7 @@ export function createPortableProjectBackupController({store, storage, crypto = 
       guard();
       if(storage.getItem(planningKey)!==planningRaw)throw Error('PORTABLE_BACKUP_PROJECT_LIST_CHANGED');
       const storeRaw = store.exportJSON(), rows = scan(instanceKeys), rowsRaw = JSON.stringify(rows);
-      const annotationKeys = [namespace + ':paper-comparison-v1', namespace + ':variable-dictionary-v1'];
+      const annotationKeys = [namespace + ':paper-comparison-v1', namespace + ':variable-dictionary-v1', ...projectIds.map(id=>studyKey(namespace,id))];
       const readAnnotations = () => Promise.all(annotationKeys.map(key => store.annotationStorage.read(key)));
       const annotations = store.annotationStorage ? await readAnnotations() : null;
       const values = new Map(rows), manualReplyJournalRaw = values.get(journalKey) ?? null;
@@ -93,11 +94,12 @@ export function createPortableProjectBackupController({store, storage, crypto = 
           throw Error('PORTABLE_BACKUP_SOURCE_CHANGED');
         }
       }
-      const instanceResearchEntries=projectIds.map(projectId=>{
+      const instanceResearchEntries=projectIds.map((projectId,index)=>{
+        const judgmentsRaw=annotations?.[index+2]??null;
         const [resultsRaw,reviewsRaw,findingsRaw,executionsRaw]=instanceTypes.map(type=>values.get(namespace+':'+type+':'+JSON.stringify(projectId))??null);
-        return {projectId,resultsRaw,reviewsRaw,findingsRaw,...(executionsRaw===null?{}:{executionsRaw})};
+        return {projectId,resultsRaw,reviewsRaw,findingsRaw,...(judgmentsRaw===null?{}:{judgmentsRaw}),...(executionsRaw===null?{}:{executionsRaw})};
       });
-      const hasInstanceHistory=ledgerKeys.some(k=>values.has(k)||values.has(k+':intent-v1'));
+      const hasInstanceHistory=instanceResearchEntries.some(entry=>entry.judgmentsRaw!=null)||ledgerKeys.some(k=>values.has(k)||values.has(k+':intent-v1'));
       for(const projectId of projectIds){for(const factory of [createInstanceManualResultsController,createInstanceReviewDecisionsController,createInstanceFindingsController]){
         const c=factory({store,storage,projectId,crypto,withLock});
         if(c.recovery?.())throw Error('PORTABLE_BACKUP_INSTANCE_WRITE_UNKNOWN');

@@ -1,6 +1,7 @@
 import { inspectPdfOriginalBundle, PDF_ORIGINAL_BUNDLE_LIMITS } from './pdf-original-bundle-core.mjs';
 import { readingKey, readReadingLedger, readReadingDraft, pdfOriginalAtCapture } from './reading-evidence.mjs';
 import { argumentKey, readArgumentLedger, parseArgumentDraft } from './research-argument.mjs';
+import { readStudyBook, readStudyDraft, studyKey, STUDY_STORE } from './study-notebook.mjs';
 import { outputRequirementsPresetKey, parseOutputRequirementsPresets } from './flow-output-requirements.mjs';
 
 export const recoveryStatusPath = '/api/prism-workspace-recovery/status';
@@ -31,6 +32,7 @@ function researchDataKey(namespace, key) {
   const draft = suffix.endsWith(':tab-draft');
   const bare = draft ? key.slice(0, -10) : key;
   const reading = namespace + ':reading-evidence-v1:';
+  const study = namespace + ':' + STUDY_STORE + ':';
   const argument = namespace + ':research-arguments-v1:';
   try {
     if (bare.startsWith(reading)) {
@@ -38,6 +40,10 @@ function researchDataKey(namespace, key) {
       if (!Array.isArray(parts) || parts.length !== 2) return null;
       const scope = { namespace, projectId: parts[0], paperId: parts[1] };
       return readingKey(scope) === bare ? { type: 'reading', scope, draft } : null;
+    }
+    if (!draft && bare.startsWith(study)) {
+      const scope = {namespace,projectId:JSON.parse(bare.slice(study.length))};
+      return studyKey(namespace,scope.projectId)===bare ? {type:'study',scope,draft:false} : null;
     }
     if (bare.startsWith(argument)) {
       const scope = { namespace, projectId: JSON.parse(bare.slice(argument.length)) };
@@ -58,7 +64,7 @@ function editorKey(namespace, key) {
   if (!key.startsWith(namespace + draftRoot)) return false;
   try {
     const parts = JSON.parse(key.slice((namespace + draftRoot).length));
-    return Array.isArray(parts) && ['flow', 'requirements', 'result'].includes(parts[0])
+    return Array.isArray(parts) && ['flow', 'requirements', 'result', 'question', 'judgment'].includes(parts[0])
       && parts.length === (parts[0] === 'result' ? 5 : 4) && parts.slice(1).every(id => typeof id === 'string' && !!id && id.length <= 200)
       && workspaceEditorDraftKey(namespace, parts[0], parts.slice(1)) === key;
   } catch { return false; }
@@ -81,7 +87,7 @@ export function recoveryEntries(storage, namespace) {
 
 export function recoveryBody(namespace, entries, extras) {
   return extras === undefined ? JSON.stringify({ schema: 'prism-workspace-recovery/v1', namespace, entries })
-    : JSON.stringify({ schema: 'prism-workspace-recovery/v2', namespace, entries, annotations: extras.annotations, pdfBundle: extras.pdfBundle });
+    : JSON.stringify({ schema: extras.version===3 ? 'prism-workspace-recovery/v3' : 'prism-workspace-recovery/v2', namespace, entries, annotations: extras.annotations, pdfBundle: extras.pdfBundle });
 }
 
 export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto) {
@@ -89,28 +95,35 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   const bytes = encoder.encode(raw);
   if (!namespacePattern.test(namespace) || bytes.length > recoveryLimit) throw Error('RECOVERY_SIZE');
   const body = JSON.parse(raw);
-  const version = body?.schema === 'prism-workspace-recovery/v2' ? 2 : body?.schema === 'prism-workspace-recovery/v1' ? 1 : 0;
-  if (!version || !(version === 2 ? exact(body, 'schema', 'namespace', 'entries', 'annotations', 'pdfBundle')
+  const version = body?.schema === 'prism-workspace-recovery/v3' ? 3 : body?.schema === 'prism-workspace-recovery/v2' ? 2 : body?.schema === 'prism-workspace-recovery/v1' ? 1 : 0;
+  if (!version || !(version >= 2 ? exact(body, 'schema', 'namespace', 'entries', 'annotations', 'pdfBundle')
     : exact(body, 'schema', 'namespace', 'entries'))
     || body.namespace !== namespace || !Array.isArray(body.entries) || body.entries.length > 4000
     || body.entries[0]?.[0] !== namespace) throw Error('RECOVERY_SCOPE');
   const summary = { version, entries: body.entries.length, originals: 0, pdfBytes: 0, excerpts: 0, arguments: 0, drafts: 0 };
+  if(version>=3) summary.judgments=0;
   let textBytes = 0;
   let last = '';
   for (const item of body.entries) {
     if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== 'string' || item[0] <= last
-      || !(coveredV1(namespace, item[0]) || version === 2 &&
+      || !(coveredV1(namespace, item[0]) || version >= 2 &&
         (coveredDraft(namespace, item[0]) || item[0] === outputRequirementsPresetKey(namespace)))
       || typeof item[1] !== 'string') throw Error('RECOVERY_SCOPE');
     // Every covered store uses JSON. Its own controller still verifies versions and references when opened.
     const parsed = JSON.parse(item[1]);
     if (item[0] === outputRequirementsPresetKey(namespace)) parseOutputRequirementsPresets(item[1]);
-    if (version === 2 && coveredDraft(namespace, item[0])) {
+    if (version >= 2 && coveredDraft(namespace, item[0])) {
       const identified = researchDataKey(namespace, item[0]);
       if (identified?.type === 'reading') readReadingDraft(item[1]);
       else if (identified?.type === 'argument') parseArgumentDraft(item[1]);
       else if (!exact(parsed, 'base', 'text') || typeof parsed.base !== 'string' || typeof parsed.text !== 'string'
         || parsed.base.length > 200000 || parsed.text.length > (item[0].includes('["result",') ? 2 * 1024 * 1024 : 200000)) throw Error('RECOVERY_DRAFT_FORMAT');
+      if (item[0].startsWith(namespace+draftRoot)) {
+        const [kind,,paperId]=JSON.parse(item[0].slice((namespace+draftRoot).length));
+        if ((kind==='question'||kind==='judgment') && version<3) throw Error('RECOVERY_DRAFT_FORMAT');
+        if (kind==='question' && parsed.text.length>2500) throw Error('RECOVERY_DRAFT_FORMAT');
+        if (kind==='judgment' && readStudyDraft(parsed.text).paperId!==paperId) throw Error('RECOVERY_DRAFT_FORMAT');
+      }
       summary.drafts++;
     }
     textBytes += encoder.encode(item[0]).length + encoder.encode(item[1]).length;
@@ -118,7 +131,7 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   }
   const papers = JSON.parse(body.entries[0][1])?.papers;
   if (!Array.isArray(papers)) throw Error('RECOVERY_BASE');
-  const annotations = version === 2 ? body.annotations : [];
+  const annotations = version >= 2 ? body.annotations : [];
   if (!Array.isArray(annotations) || annotations.length > 4000) throw Error('RECOVERY_ANNOTATIONS');
   last = '';
   for (const item of annotations) {
@@ -126,13 +139,21 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
       || typeof item[1] !== 'string' || !recoveryAnnotationKey(namespace, item[0])) throw Error('RECOVERY_ANNOTATIONS');
     const { type, scope } = researchDataKey(namespace, item[0]);
     if (type === 'reading') summary.excerpts += readReadingLedger(item[1], scope).excerpts.length;
+    else if (type==='study') {
+      if (version<3) throw Error('RECOVERY_ANNOTATIONS');
+      const key=namespace+':instance-manual-results-v1:'+JSON.stringify(scope.projectId);
+      const resultRaw=body.entries.find(([k])=>key===k)?.[1];
+      const results=resultRaw?JSON.parse(resultRaw)?.records:[];
+      if(!Array.isArray(results))throw Error('RECOVERY_ANNOTATIONS');
+      summary.judgments+=readStudyBook(item[1],scope,results).versions.length;
+    }
     else summary.arguments += readArgumentLedger(item[1], scope).versions.length;
     textBytes += encoder.encode(item[0]).length + encoder.encode(item[1]).length;
     last = item[0];
   }
   if ((version === 1 ? bytes.length : textBytes) > recoveryTextLimit) throw Error('RECOVERY_TEXT_SIZE');
   let originals = null;
-  if (version === 2 && body.pdfBundle !== null) {
+  if (version >= 2 && body.pdfBundle !== null) {
     if (typeof body.pdfBundle !== 'string') throw Error('RECOVERY_PDF');
     originals = await inspectPdfOriginalBundle(body.pdfBundle, { crypto });
     if (!originals.ok || originals.summary.namespace !== namespace) throw Error('RECOVERY_PDF');

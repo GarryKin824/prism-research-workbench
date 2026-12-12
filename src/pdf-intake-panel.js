@@ -6,15 +6,28 @@ function pdfPreparedImport(p){
  return {title:base,source,document:{text,filename:base+'.extracted.txt',mime:'text/plain',byteLength:new TextEncoder().encode(text).length,...(p.pageSpans?{pdfText:{version:2,pages:m.pages,pagesRead:m.pagesRead,truncated:m.truncated,pageSpans:p.pageSpans}}:{})}};
 }
 // Optional experimental intake. The parser never receives Host services or storage.
-function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,onPrepared=null,onImported=null,guided=false,createController=createPdfIntake}){
+function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,onPrepared=null,onImported=null,onStaging=null,guided=false,createController=createPdfIntake}){
  const snapshot=React.useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot);
  const [enabled,setEnabled]=React.useState(false),[risk,setRisk]=React.useState(false),[ack,setAck]=React.useState(false),[busy,setBusy]=React.useState(false),[preview,setPreview]=React.useState(null),[message,setMessage]=React.useState(''),[outcome,setOutcome]=React.useState(null);
  const [progress,setProgress]=React.useState(null),[keepOriginal,setKeepOriginal]=React.useState(true);
  const epoch=React.useRef(0),controller=React.useRef(null),sourceRead=React.useRef(null),mounted=React.useRef(true),host=React.useRef(null),current=React.useRef(null),flight=React.useRef(false),choice=React.useRef(0);
+ const [queue,setQueue]=React.useState(null),[paperTitle,setPaperTitle]=React.useState('');
+ const studio=guided&&!onPrepared,reviewTitle=React.useRef(null);
+ React.useLayoutEffect(()=>{onStaging?.(!!(queue||preview||busy))},[onStaging,queue,preview,busy]);
+ React.useLayoutEffect(()=>{if(preview&&studio)reviewTitle.current?.focus()},[preview,studio]);
+ function stage(file,local=false){
+  if(disabled||flight.current)return;
+  clear();setOutcome(null);setMessage('');
+  if(!local&&(!file||file.length!==1)){setMessage('请一次只选择一份 PDF。');return}
+  const one=local?null:file[0];
+  if(one&&!/\.pdf$/i.test(one.name)&&one.type!=='application/pdf'){setMessage('请选择 PDF 文件。正文文件可用下方的 TXT / Markdown 入口。');return}
+  setQueue({name:local?reference.name:one.name,file:one,local,sample:local&&reference.sha256===studioPublicPaper.sha256});
+ }
+ function cancelStudio(){clear();setMessage('已取消，未导入。');requestAnimationFrame(()=>host.current?.closest('section')?.querySelector('[data-testid=studio-pdf-select]')?.focus())}
  const reference=globalThis.__PRISM_LOCAL_REFERENCE_PDF__;
  const referenceAvailable=guided&&!onPrepared&&reference?.origin===globalThis.location?.origin&&typeof reference?.name==='string';
  current.current={namespace:store.getStorageKey(),revision:snapshot.revision,selectedPaperId:paper?.id||null,disabled,scopeToken,store};
- function clear(){setProgress(null);epoch.current++;sourceRead.current?.abort();sourceRead.current=null;controller.current?.cancel();controller.current?.destroy();controller.current=null;flight.current=false;setBusy(false);setPreview(null);setRisk(false);setAck(false)}
+ function clear(reset=true){if(reset){setQueue(null);setPaperTitle("")}setProgress(null);epoch.current++;sourceRead.current?.abort();sourceRead.current=null;controller.current?.cancel();controller.current?.destroy();controller.current=null;flight.current=false;setBusy(false);setPreview(null);setRisk(false);setAck(false)}
  React.useLayoutEffect(()=>{clear()},[store,snapshot.revision,paper?.id,disabled,scopeToken]);
  React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;sourceRead.current?.abort();controller.current?.cancel();controller.current?.destroy();controller.current=null}},[store]);
  const matches=(n,b)=>mounted.current&&epoch.current===n&&current.current.store===b.store&&current.current.scopeToken===b.scopeToken&&store.getStorageKey()===b.namespace&&store.getSnapshot().revision===b.revision&&current.current.selectedPaperId===b.selectedPaperId&&!current.current.disabled;
@@ -23,7 +36,7 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
   if(files.length!==1){setMessage('请选择一份 PDF。');return}
   await preparePdf(()=>files[0]);
  }
- async function chooseReference(){
+ async function chooseReference(selection){
   if(!referenceAvailable)return;
   await preparePdf(async signal=>{
    const response=await fetch('/api/prism-reference-pdf',{credentials:'same-origin',redirect:'error',cache:'no-store',signal});
@@ -31,11 +44,12 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
    const blob=await response.blob();
    if(blob.size!==Number(response.headers.get('content-length'))||blob.size>32*1024*1024)throw Error('LOCAL_REFERENCE_UNAVAILABLE');
    return new File([blob],reference.name,{type:'application/pdf'});
-  },reference.sha256);
+  },reference.sha256,selection);
  }
- async function preparePdf(read,expectedSha256){
-  if(!enabled||!risk||disabled||flight.current)return;
-  clear();setOutcome(null);choice.current++;
+ async function preparePdf(read,expectedSha256,selection){
+  if(disabled||flight.current)return;
+  if(studio ? (!queue||selection!==queue||!!queue.local!==!!expectedSha256) : !enabled||!risk)return;
+  clear(false);setOutcome(null);choice.current++;
   const binding={...current.current},n=epoch.current,selectedChoice=choice.current;flight.current=true;setBusy(true);setMessage('仅在本地隔离组件提取，尚未建档。');
   const abort=new AbortController();sourceRead.current=abort;
   try{
@@ -47,6 +61,7 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
    const p=await controller.current.run(file,{confirmed:true,context:parserContext(binding),onProgress:value=>{if(matches(n,binding))setProgress(value)}});
    if(!matches(n,binding))return;
    if(expectedSha256&&p.metadata.pdfSha256!==expectedSha256)throw Error('LOCAL_REFERENCE_UNAVAILABLE');
+   if(studio)setPaperTitle(expectedSha256===studioPublicPaper.sha256?studioPublicPaper.title:pdfPreparedImport(p).title);
    setPreview({payload:p,file,binding,n,choice:selectedChoice});setMessage(typeof onPrepared==='function'?'提取完成，仅内存预览；尚未挂接或新建。':'提取完成，仅内存预览；请核对后明确确认新建档案。');
   }
   catch(e){if(matches(n,binding))setMessage(e.code||e.message||'PDF 提取未完成')}
@@ -54,6 +69,10 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
  }
  async function confirm(){const p=preview;if(!p||!ack||flight.current||!matches(p.n,p.binding))return;flight.current=true;setBusy(true);setMessage('');
   try{const active=controller.current;active.assertCurrent(p.payload);const item=pdfPreparedImport(p.payload);let originalSaved=null;
+   if(studio){
+    if(!paperTitle.trim()||paperTitle.trim().length>500)throw Error('PAPER_TITLE_REQUIRED');
+    item.title=paperTitle.trim();
+   }
    if(guided&&keepOriginal&&typeof onPrepared!=='function'){
     const vault=createPdfOriginalVaultController({namespace:p.binding.namespace});
     const guard=()=>matches(p.n,p.binding);
@@ -92,7 +111,11 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
    PDF_SOURCE_MISMATCH:'当前论文或来源已变化。请重新选择文件并核对。',
    LOCAL_REFERENCE_UNAVAILABLE:'无法核验配置的本机参考 PDF。请检查宿主文件或手动选择原件。',
   };
-  return h('section',{'data-testid':'pdf-intake-panel',className:'prism-card prism-form'},
+  return h('section',{'data-testid':'pdf-intake-panel',className:studio?'studio-pdf-panel':'prism-card prism-form'},
+   studio?(!preview?queue?h(StudioPdfQueue,{queue,disabled,progress,busy,cancel:cancelStudio,
+    confirm:()=>queue.local?chooseReference(queue):preparePdf(()=>queue.file,null,queue)}):
+    !outcome?h(StudioPdfStart,{reference:referenceAvailable?reference:null,disabled:busy||disabled,onFiles:stage,onSample:()=>stage(null,true)}):null:null):
+    h(React.Fragment,null,
    h('h3',null,attaching?'从 PDF 提取':'提取 PDF 正文'),
    h('label',null,h('input',{type:'checkbox','data-testid':'pdf-enable',checked:enabled,disabled,onChange:e=>{clear();setEnabled(e.target.checked)}}),'启用本次 PDF 导入'),
    h('div',{className:'prism-muted'},'提取在本机完成。可同时保存 PDF 原件，之后从摘录核对原页。'),
@@ -102,9 +125,12 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
      h('input',{type:'file',accept:'.pdf,application/pdf','aria-label':'选择 PDF 提取文字',disabled:!risk||busy||disabled,onChange:choose})),
     referenceAvailable?h('div',{className:'prism-actions'},button('导入已配置的本机 PDF',chooseReference,!risk||busy||disabled),h('small',null,reference.name)):null,
     busy?h('progress',{'aria-label':'PDF 文字提取进度',max:progress?.pages,value:progress?.page}):null,
-    busy||preview?button('取消预览',()=>{clear();setMessage('已取消本次 PDF 预览。')}):null):null,
+    busy||preview?button('取消预览',()=>{clear();setMessage('已取消本次 PDF 预览。')}):null):null),
    preview?h('div',{'data-testid':'pdf-preview',className:'prism-form'},
-    h('strong',null,preview.payload.metadata.name),
+    h('div',{className:'prism-view-heading'},h('h3',{tabIndex:-1,ref:reviewTitle},'核对正文 · ',preview.payload.metadata.name),
+     studio?studioAction(prismUi.X,'取消预览',cancelStudio,{disabled:busy,variant:'ghost'}):null),
+    studio?h('label',null,'论文标题',h('input',{type:'text',maxLength:500,value:paperTitle,required:true,disabled:busy,
+      onChange:e=>setPaperTitle(e.target.value)})):null,
     h('p',null,'已检查 '+preview.payload.metadata.pagesRead+' / '+preview.payload.metadata.pages+' 页 · '+(preview.payload.pageSpans?.length??'—')+' 页有保存的文字 · '+preview.payload.text.length.toLocaleString()+' 字符。页码为 PDF 文件内顺序。'),
     preview.payload.metadata.truncated?h('p',{role:'alert'},'提取达到保存上限。仅保存已提取部分；外部原件请保留。'):null,
     preview.payload.pageSpans?.length<preview.payload.metadata.pagesRead?h('p',null,'有页未保留文字，可能为空白、图像页或达到提取上限；未做 OCR。'):null,
@@ -113,13 +139,14 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
     !attaching?h('label',null,h('input',{type:'checkbox',checked:keepOriginal,disabled:busy,onChange:e=>setKeepOriginal(e.target.checked)}),'同时保存 PDF 原件以便核对原页'):null,
     guidedHelp('提取详情',details(preview.payload.metadata)),
     h('label',null,h('input',{type:'checkbox','data-testid':'pdf-confirm-ack',checked:ack,disabled:busy,onChange:e=>setAck(e.target.checked)}),attaching?'已核对正文，继续预览挂接':'已核对正文，保存为新档案'),
-    h('div',{className:'prism-actions'},guidedButton(attaching?'预览挂接':'导入正文',confirm,{primary:true,disabled:!ack||busy||disabled}))):null,
+    h('div',{className:'prism-actions'},guidedButton(attaching?'预览挂接':'导入正文',confirm,{primary:true,disabled:!ack||busy||disabled||(studio&&!paperTitle.trim())}))):null,
    outcome?h('div',{'data-testid':'pdf-import-outcome'},
     h('p',{role:'status'},outcome.persistence.saved?('正文已导入。'+(outcome.originalSaved===true?' PDF 原件已核对并保存在原件库。':outcome.originalSaved===false?' 原件未确认保存，请保留原文件并检查原件库。':'')):outcomeMessage(outcome.persistence)),
+    studio?studioAction(prismUi.Plus,'再导入一篇',()=>setOutcome(null),{variant:'ghost',disabled:busy||disabled}):null,
     guidedHelp('导入详情',h(React.Fragment,null,details(outcome.payload),
      button('下载当前内存基础档案',()=>onExport(),typeof onExport!=='function')))):null,
    issue?h(React.Fragment,null,h('p',{role:'alert'},issueText[issue]||'未能完成 PDF 正文导入。请先核对论文库和错误详情。'),guidedHelp('提取错误详情',h('p',null,issue))):message?h('p',{role:'status'},message):null,
-   guidedHelp('文件限制',h('p',null,'最大 32 MiB、300 页、200,000 字符（文本最多 512 KiB），提取最多 60 秒。扫描页不做文字识别，超出字符上限的文字会截断。')),
+   studio&&!queue&&!preview?null:guidedHelp('文件限制',h('p',null,'最大 32 MiB、300 页、200,000 字符（文本最多 512 KiB），提取最多 60 秒。扫描页不做文字识别，超出字符上限的文字会截断。')),
    h('div',{ref:host,'data-testid':'pdf-isolation-host'}));
  }
  return h('section',{'data-testid':'pdf-intake-panel',style:box},h(guided?'h3':'h2',null,guided?'提取 PDF 正文':typeof onPrepared==='function'?'原位挂接：实验性 PDF 文本提取':'实验性本地 PDF 文本提取'),

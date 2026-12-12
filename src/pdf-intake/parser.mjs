@@ -2,6 +2,7 @@ import { AnnotationMode, getDocument, PDFWorker } from './vendor/pdf.mjs';
 import workerSource from './vendor/worker-classic-source.mjs';
 import assets from './vendor/binary-assets.mjs';
 import { checkBytes, extractText, PAGE_IMAGE_LIMITS, pdfExcerptLocation } from './policy.mjs';
+import { projectPageLayout } from './layout.mjs';
 import { digest } from './protocol.mjs';
 
 class LocalBinaryDataFactory {
@@ -13,7 +14,7 @@ class LocalBinaryDataFactory {
   }
 }
 
-async function renderPage(pdf, number, race) {
+async function renderPage(pdf, number, race, withLayout) {
   const page = await race(pdf.getPage(number));
   let canvas, task, rendered = false;
   try {
@@ -35,7 +36,11 @@ async function renderPage(pdf, number, race) {
     rendered = true;
     const blob = await race(new Promise(resolve => canvas.toBlob(resolve, 'image/png')));
     if (blob?.type !== 'image/png' || !blob.size || blob.size > PAGE_IMAGE_LIMITS.bytes) throw Error('PDF_PAGE_RENDER_FAILED');
-    return { number, width, height, blob };
+    if (!withLayout) return { number, width, height, blob };
+    let layout=null;
+    try { layout=projectPageLayout(await race(page.getTextContent()),original); }
+    catch { /* Layout is optional. Cancellation and the deadline are checked by the caller. */ }
+    return { number, width, height, blob, layout };
   } finally {
     if (!rendered) task?.cancel();
     page.cleanup();
@@ -96,11 +101,12 @@ export async function parseBytes(bytes, { deadline, signal, onEvent = () => {}, 
       if (textHash !== inspection.textSha256) throw Error('PDF_SOURCE_MISMATCH');
     }
     if (inspection && !inspection.mapOnly) {
-      const { pages } = pdfExcerptLocation(result, inspection.start, inspection.end);
+      const pages = inspection.viewPage ? (inspection.page<=result.pages?[inspection.page]:[])
+        : pdfExcerptLocation(result, inspection.start, inspection.end).pages;
       const target = inspection.page ?? pages[0];
       if (!pages.includes(target)) throw Error('PDF_SOURCE_PAGE_MISSING');
       try {
-        result.pageImage = await renderPage(pdf, target, race);
+        result.pageImage = await renderPage(pdf, target, race, inspection.viewPage);
       } catch {
         throw Error(stopCode || 'PDF_PAGE_RENDER_FAILED');
       }

@@ -52,6 +52,7 @@ export function createPdfIntake({mount,getContext,crypto=globalThis.crypto,clock
    if(review){
     if(textSha256!==review.textSha256)throw Error('PDF_SOURCE_MISMATCH');
     const evidence=review.mapOnly?{pageSpans:parsed.pageSpans}
+     :review.viewPage?{pageImage:parsed.pageImage,pageSpans:parsed.pageSpans}
      :{pageImage:parsed.pageImage,...pdfExcerptLocation(parsed,review.start,review.end)};
     cleanup(r);
     resolve({text:parsed.text,pdfSha256:sha256,textSha256,byteLength:size,documentPages:parsed.pages,

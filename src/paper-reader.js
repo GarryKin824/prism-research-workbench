@@ -113,7 +113,9 @@ async function inspectReadingPdf({ store, mount, currentPapers, paper, reference
 function PaperReader({ store, scope, paper, currentDocument, currentPapers, draftMemory, onExit }) {
   const source = paper.document;
   const pdfIndex=source?.pdfText;
-  const [readingPage,setReadingPage]=React.useState(()=>source?.text.length>16000?(pdfIndex?.pageSpans[0]?.page??0):0);
+  const [readingPage,choosePage]=React.useState(()=>studioReadingPage(store,paper));
+  const setReadingPage=n=>{choosePage(n);rememberReadingPage(store,paper,n)};
+  const [original,setOriginal]=React.useState(null);
   const span=pdfIndex?.pageSpans.find(item=>item.page===readingPage);
   const paged=!!pdfIndex&&readingPage>0;
   const textStart=paged?(span?.start??0):0;
@@ -306,9 +308,16 @@ function PaperReader({ store, scope, paper, currentDocument, currentPapers, draf
       h('div', null, h('h2', { id: 'prism-reader-title', tabIndex: -1 }, paper.title),
         source ? h('div', { className: 'prism-muted' }, source.filename,
          pdfIndex?' · PDF 文件内页 '+pdfIndex.pagesRead+'/'+pdfIndex.pages+' 已检查，'+pdfIndex.pageSpans.length+' 页留有文字'+(pdfIndex.truncated?' · 提取已截断':''):'') : null),
-      guidedButton('返回导入', onExit)),
+      studioAction(prismUi.ArrowLeft,'返回论文库',onExit,{variant:'ghost'})),
+    original?h(StudioOriginal,{store,paper,currentPapers,firstPage:original.page,initialView:original.mode,
+      returnLabel:'返回阅读',onRemember:setReadingPage,onDismiss:()=>setOriginal(null),
+      captureLabel:stale?'用选区重核':'摘录到草稿',onCapture:canCreate&&(!draft||stale)?next=>{
+        cancelRestore();focusJudgment.current=true;
+        changeDraft({...next,judgment:draft?.judgment??''});setMessage(null);setOriginal(null);
+      }:null}):null,
     h('div', { className: 'prism-reader-grid' },
       h('div', { className: 'prism-reading-text' },
+        h('div',{className:'studio-reading-bar'},
         h(PrismButtonToolbar, { label: '正文阅读工具', controls: 'prism-reader-content',
           actions: [
             ...[['formatted', '排版'], ['raw', '原文']].map(([id, label]) => ({
@@ -318,12 +327,16 @@ function PaperReader({ store, scope, paper, currentDocument, currentPapers, draf
               disabled: !canCreate || !!draft && !stale, onClick: capture }] : []),
           ],
         }),
-        pdfIndex?h('div',{className:'prism-actions'},
-          h('label',{htmlFor:pagePickerId},'PDF 文件内页'),
-          h('select',{id:pagePickerId,value:readingPage,onChange:e=>setReadingPage(Number(e.target.value))},
+        pdfIndex?h('div',{className:'studio-paginate'},
+          studioIconButton(prismUi.ChevronLeft,'上一页',()=>setReadingPage(readingPage-1),{disabled:readingPage<=1}),
+          h('select',{id:pagePickerId,'aria-label':'PDF 文件内页',value:readingPage,onChange:e=>setReadingPage(Number(e.target.value))},
             h('option',{value:0},'全部已提取正文'),Array.from({length:pdfIndex.pages},(_,i)=>h('option',{key:i+1,value:i+1},'第 '+(i+1)+' / '+pdfIndex.pages+' 页'))),
-          guidedButton('上一页',()=>setReadingPage(readingPage-1),{disabled:readingPage<=1}),
-          guidedButton('下一页',()=>setReadingPage(readingPage+1),{disabled:readingPage>=pdfIndex.pages})):null,
+          studioIconButton(prismUi.ChevronRight,'下一页',()=>setReadingPage(readingPage+1),{disabled:readingPage>=pdfIndex.pages})):null,
+        pdfIndex?h('div',{className:'studio-inline-tools'},
+          studioIconButton(prismUi.Search,'查找全文',()=>setOriginal({page:readingPage||1,mode:'search'})),
+          studioAction(prismUi.FileSearch,'PDF 原页',()=>setOriginal({page:readingPage||1,mode:'tables'}),
+            {'aria-haspopup':'dialog','data-testid':'view-original'})):null),
+        displayedText?.includes('\ufffd')?h('p',{className:'studio-warning'},'这里有无法识别的字符。公式和数值请核对原页。'):null,
         h('div', { id: 'prism-reader-content' },
         !source ? h('p', { className: 'prism-muted' }, '此档案还没有正文。可在论文工具中挂接正文。')
           : paged&&!span?h('p',{role:'status'},readingPage>pdfIndex.pagesRead?'此页未提取，正文达到保存上限。':'此页没有保留可提取文字。未做 OCR。')

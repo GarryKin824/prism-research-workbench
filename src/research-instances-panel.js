@@ -5,7 +5,7 @@ function isWorkspaceRecoveryStatusKey(namespace, key){
 
 function ResearchInstancesPanel({
  store,projectId,onOwnership,active=true,navigationTarget=null,onNavigationDone,onNextPaper,modelNamespace=null,
- stage=null,paper=null,scopeReady=false,onNavigate,onViewSavedResults,onPlanReady,modelStatus,onModelRefresh,projectRevisionSha256,
+ stage=null,paper=null,scopeReady=false,projectGoal="",onNavigate,onViewSavedResults,onPlanReady,modelStatus,onModelRefresh,projectRevisionSha256,
 }){
  const guided=stage!==null, planning=stage==='planning', executing=stage==='execution';
  const eventDocument=typeof document==='undefined'?null:document,eventWindow=eventDocument?.defaultView||globalThis.window||globalThis;
@@ -73,7 +73,7 @@ function ResearchInstancesPanel({
    existingDraft:hasDraft(manualResultDrafts[key]),
    onAdopt:adopt,paperText:guided?paper?.document?.text:undefined,pdfText:guided?paper?.document?.pdfText:undefined,
    savedRequestId:step?.value?.execution?.input.requestId,revisionId:step?.revision?.id,
-   requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
+   question:guided?goal:'',requirementsSnapshot:flowOutputRequirementsCore.currentOutputRequirements(row),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
    onHistoryChange:guided?refreshGuidedProgress:undefined,
    prepareBasis:guided?(candidate,checked,range,valid)=>
     prepareGuidedStepBasis(store,candidate,checked,verifyManualResultNavigation,range,valid):undefined,
@@ -252,6 +252,42 @@ function ResearchInstancesPanel({
  }
  const [wholePlanOpen,setWholePlanOpen]=React.useState(false);
  const [planGoals,setPlanGoals]=React.useState({});
+ const goalKey=boundToPaper?JSON.stringify(flowScope(row)):'';
+ const savedQuestion=guided&&boundToPaper?store.editorDrafts?.read('question',flowScope(row)):null;
+ const goalBase=boundToPaper?JSON.stringify([row.projectRevisionSha256,row.sourceSha256]):'';
+ const isQuestionDraft=Object.hasOwn(planGoals,goalKey)||!!savedQuestion&&savedQuestion.base===goalBase;
+ const goal=goalKey?(planGoals[goalKey]??(savedQuestion?.base===goalBase?savedQuestion.text:projectGoal)):'';
+ const goalsField=React.useRef(null);
+ function changeQuestion(next){
+  if(!goalKey)return;
+  setPlanGoals(old=>({...old,[goalKey]:next}));
+  if(next.length<=2500)store.editorDrafts?.write('question',flowScope(row),goalBase,next);
+ }
+ function selectedStudyTemplate(plan){
+  if(!editCurrent()||editorDirty||!form||formDisabled)return false;
+  const proposed=guidedPlanDraft(JSON.stringify([['核对研究设计',plan.source],['解释核心结果',plan.analysis]]),form);
+  Object.assign(proposed.nodes.at(-1),{name:'复核判断',prompt:plan.review});
+  editorEpoch.current++;
+  setDraft(JSON.stringify(proposed,null,2));setNodeId(proposed.nodes[0].id);
+  setError('已填入「'+plan.name+'」的步骤草稿。请核对后保存。');
+  setWholePlanOpen(false);
+  return true;
+ }
+ function questionEditor(){
+  return h('div',{className:'studio-goal-editor'},
+    planning?h(React.Fragment,null,
+     h('label',null,'本篇研究目标',h('textarea',{value:goal,ref:goalsField,rows:2,disabled:formDisabled,placeholder:'这篇论文要回答哪个问题？',maxLength:12000,
+      onChange:event=>changeQuestion(event.target.value)})),
+     h('div',{className:'studio-goal-meta'},
+      goal.length>2500?h('p',{role:'alert'},'问题超过 2,500 字符。当前修改只在内存中，请先缩短。'):
+      h('small',{role:'status'},isQuestionDraft?
+        (store.editorDrafts?.isSaved('question',flowScope(row),goal)?'本篇问题已保存到本机':'修改只在本页内存中'):
+        '沿用项目目标，可单独修改。',goal.trim()?' · 之后的新请求会带上这个问题。':' · 已留空，步骤只使用各自任务。'),
+      isQuestionDraft&&goal!==projectGoal?studioAction(prismUi.RotateCcw,'带入项目目标',()=>changeQuestion(projectGoal),{variant:'ghost',disabled:formDisabled}):null)
+    ):h('div',{className:'studio-question-line'},studioIcon(prismUi.TextSearch,17),
+      h('span',null,goal.trim()?goal:'没有单篇问题，使用各步骤任务。'),
+      studioIconButton(prismUi.PencilLine,'编辑本篇问题',()=>{onNavigate('planning');requestAnimationFrame(()=>goalsField.current?.focus())})));
+ }
  const [progress,setProgress]=React.useState(null),[progressError,setProgressError]=React.useState(false);
  const [progressVersion,setProgressVersion]=React.useState(0),[sendingNode,setSendingNode]=React.useState('');
  const advanceTicket=React.useRef(null),executionHeading=React.useRef(null),focusStep=React.useRef(null);
@@ -284,17 +320,13 @@ function ResearchInstancesPanel({
   const model=guidedExecutionProps('plan',target);
   if(!model)return null;
   const key=JSON.stringify([target.projectId,target.instanceId]);
-  const goal=planGoals[key]||'';
   const request='为下列论文设计从正文到结论的两条工作步骤。返回 JSON 数组，每项恰为“步骤名、Prompt”两个字符串。每条 Prompt 最多 45 个中文字符，明确要查什么及输出要求。仅输出 JSON。应用会另加人工复核。'
    +'\n论文：'+paper.title+'\n研究目标：'+goal;
   return h('div',{className:'prism-record','data-testid':'guided-ai-plan'},
-   h('label',null,'本篇研究目标',h('textarea',{value:goal,rows:3,maxLength:2500,onChange:event=>{
-    const value=event.target.value;setPlanGoals(old=>({...old,[key]:value}));
-   }})),
    h('p',{className:'prism-muted'},'建议先进入草稿。核对步骤后，选择「保存研究步骤」应用新版本。'),
-   h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:'plan:'+key,plan:true,...model,target,discussionGoalBlank:!goal.trim(),
+   h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:'plan:'+key,plan:true,paperTitle:paper.title,paperText:paper.document?.text,pdfText:paper.document?.pdfText,...model,target,discussionGoalBlank:!goal.trim(),
     verifyNavigation:verifyManualResultNavigation,disabled:formDisabled||editorDirty,existingDraft:editorDirty,discussionText:request,
-    requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
+    question:guided?goal:'',requirementsSnapshot:flowOutputRequirementsCore.currentOutputRequirements(row),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
     onAdopt:reply=>{
      if(!editCurrent()||editorDirty)return false;
      const proposed=guidedPlanDraft(reply.answer,form);
@@ -372,11 +404,11 @@ function ResearchInstancesPanel({
  }
  function guidedModelDiscussion(target){
   const requirement=discussionGoals[suggestionKey]||'';
-  const prompt='请改进以下研究步骤的 Prompt。保留研究目标，明确材料、方法、输出和核对标准。请直接返回完整建议 Prompt。\n\n原 Prompt\n'+node.prompt+'\n\n我的修改要求\n'+requirement;
+  const prompt='请改进以下研究步骤的 Prompt。保留研究目标，明确材料、方法、输出和核对标准。请直接返回完整建议 Prompt。\n\n原 Prompt\n'+node.prompt+(goal.trim()?'\n\n本篇研究问题\n'+goal:'')+'\n\n我的修改要求\n'+requirement;
   const model=guidedExecutionProps('prompt',target);
   return h('div',{className:'prism-record'},
    h('label',null,'希望怎样改进？',h('textarea',{value:requirement,maxLength:2000,rows:3,onChange:event=>setDiscussionGoals(old=>({...old,[suggestionKey]:event.target.value}))})),
-   model?h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:'discussion:'+suggestionKey,...model,target,verifyNavigation:verifyManualResultNavigation,disabled:formDisabled||!node.prompt.trim(),existingDraft:false,discussionText:prompt,discussionGoalBlank:!requirement.trim(),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,onAdopt:reply=>{
+   model?h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:'discussion:'+suggestionKey,...model,target,verifyNavigation:verifyManualResultNavigation,disabled:formDisabled||!node.prompt.trim(),existingDraft:false,discussionText:prompt,discussionGoalBlank:!requirement.trim(),question:guided?goal:'',requirementsSnapshot:flowOutputRequirementsCore.currentOutputRequirements(row),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,onAdopt:reply=>{
     if(!editCurrent()||JSON.stringify(reply.target)!==JSON.stringify(target))return false;
     updateNode('prompt',reply.answer);
     setDiscussionOpen(false);
@@ -394,10 +426,10 @@ function ResearchInstancesPanel({
     node.kind==='review'?h('label',null,'复核目标',h('select',{value:node.reviewTarget||'',disabled:formDisabled,onChange:event=>updateNode('reviewTarget',event.target.value||null)},h('option',{value:''},'选择目标'),form.nodes.filter(item=>item.kind==='work'&&node.dependsOn.includes(item.id)).map(item=>h('option',{key:item.id,value:item.id},item.name)))):null)),
    h('div',{className:'prism-actions'},
     editorDirty?guidedButton('保存研究步骤',saveGraph,{primary:!discussionOpen,disabled:formDisabled||form.nodes.some(item=>!item.name.trim()||!item.prompt.trim()),id:'guided-save-plan'}):
-      guidedButton('继续到开始研究',()=>onNavigate('execution'),{primary:!discussionOpen,id:'guided-start'}),
-    target&&node.kind==='work'?guidedButton(discussionOpen?'收起 AI 规划':'AI 规划',()=>setDiscussionOpen(value=>!value)):null,
-    guidedButton('上移',()=>moveGuidedStep(-1),{disabled:formDisabled||form.nodes[0]?.id===node.id}),
-    guidedButton('下移',()=>moveGuidedStep(1),{disabled:formDisabled||form.nodes.at(-1)?.id===node.id}),
+      studioAction(prismUi.CirclePlay,'进入执行与复核',()=>onNavigate('execution'),{className:discussionOpen?'':'prism-primary','data-testid':'guided-start'}),
+    target&&node.kind==='work'?guidedButton(discussionOpen?'收起指令讨论':'讨论本步指令',()=>setDiscussionOpen(value=>!value)):null,
+    studioIconButton(prismUi.ArrowUp,'上移',()=>moveGuidedStep(-1),{disabled:formDisabled||form.nodes[0]?.id===node.id}),
+    studioIconButton(prismUi.ArrowDown,'下移',()=>moveGuidedStep(1),{disabled:formDisabled||form.nodes.at(-1)?.id===node.id}),
     guidedButton('移除此步骤',removeGuidedStep,{disabled:formDisabled,id:'guided-remove-step'})),
     editorDirty?h('p',{className:'prism-muted',role:'status'},'步骤未保存'):null,
    discussionOpen&&target&&node.kind==='work'?guidedModelDiscussion(target):null);
@@ -413,7 +445,7 @@ function ResearchInstancesPanel({
   return h('details',{className:'prism-record'},h('summary',null,'获取辅助复核建议'),
    h('p',{className:'prism-muted'},'建议与下方的人工复核分开。'),
    h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:'review:'+JSON.stringify(target),...model,target,review:true,paperText:paper?.document?.text,pdfText:paper?.document?.pdfText,
-    disabled:formDisabled||!step||Boolean(step.blocked.length)||!!step.judgment,requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
+    disabled:formDisabled||!step||Boolean(step.blocked.length)||!!step.judgment,question:guided?goal:'',requirementsSnapshot:flowOutputRequirementsCore.currentOutputRequirements(row),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
     verifyNavigation:verifyManualResultNavigation,reviewBasisCurrent,onHistoryChange:refreshGuidedProgress,
     prepareBasis:(candidate,checked,range,valid)=>prepareGuidedStepBasis(store,candidate,checked,verifyManualResultNavigation,range,valid),
     disabledHint:step?.judgment?'此复核已有人工作出的决定。':'请先保存待复核的上游答复。'}));
@@ -429,8 +461,10 @@ function ResearchInstancesPanel({
   const canRun=step&&!step.blocked.length&&(!step.value||step.revision||step.stale||step.value.execution?.reply.finish==='max-tokens');
   const next=workbenchModelCore.nextGuidedStep(form.nodes,progress?.rows,node.id);
   return h('div',{className:'prism-editor','data-testid':'guided-execution'},
-   h('h3',{ref:executionHeading,tabIndex:-1},node.name),
-   h('p',{role:'status','data-testid':'guided-step-state'},sendingNode===node.id?'正在调用模型':step?.state??(progressError?'执行记录待核对':'正在读取步骤状态')),
+   h('div',{className:'studio-step-heading'},h('h3',{ref:executionHeading,tabIndex:-1},node.name),
+   h('p',{role:'status','data-testid':'guided-step-state',className:'studio-tag'},sendingNode===node.id?'正在调用模型':step?.state??(progressError?'执行记录待核对':'正在读取步骤状态'))),
+   h('details',{className:'prism-format-help'},h('summary',null,'本步任务 · 第 '+(savedVersion?.nodes.find(item=>item.id===node.id)?.promptVersion??1)+' 版'),
+    h('p',{className:'studio-preserve'},node.prompt)),
    progressError?guidedButton('重新核对执行记录',()=>refreshGuidedProgress()):null,
    step?.revision?h('p',null,'返修意见：',step.revision.reason):null,
    step?.judgment?.decision==='returned'?guidedButton('前往返修步骤',()=>selectGuidedNode(step.judgment.binding.reviewTarget),{primary:true}):null,
@@ -444,19 +478,19 @@ function ResearchInstancesPanel({
     resultSaved||step?.value?guidedButton('查看已保存结果',onViewSavedResults,{primary:true}):null):null,
    next?guidedButton('继续下一步：'+next.name,()=>selectGuidedNode(next.id),{primary:true}):null);
  }
- const guidedContent=guided&&scopeReady&&paper?h('section',{className:'prism-tile','data-testid':'prism-active-plan',hidden:!active},
-  h('h2',{tabIndex:-1},planning?'研究步骤':'开始研究'),
-  executing&&modelNamespace?h('p',{className:'prism-muted'},'每个模型请求都需确认。复核通过后，可继续后续步骤。'):null,
+ const guidedContent=guided&&scopeReady&&paper?h('section',{className:'prism-tile','data-testid':'prism-active-plan',hidden:!active,'data-editing':planning},
+  h('h2',{tabIndex:-1,className:planning?'studio-sr-only':'prism-stage-heading','data-studio-heading':''},planning?'研究步骤':'执行与复核'),
    !info?h('p',{role:'status'},'正在读取研究计划。'):
-   !visibleRow||!row?h(React.Fragment,null,
-    h('p',{className:'prism-muted'},'当前论文还没有研究计划。'),
-    planning?guidedButton('创建研究计划',createGuidedPlan,{primary:true,disabled:formDisabled,id:'guided-create-plan'}):guidedButton('编辑步骤',()=>onNavigate('planning'),{primary:true})):
-   !boundToPaper?h(React.Fragment,null,h('p',{role:'status'},'项目或论文已更新。可为当前版本新建计划，旧计划仍可在更多研究工具查看。'),planning?guidedButton('为当前版本创建计划',createGuidedPlan,{primary:true,disabled:formDisabled||editorDirty}):guidedButton('编辑步骤',()=>onNavigate('planning'),{primary:true})):
+   !visibleRow||!row?h('section',{className:'studio-next-step'},studioIcon(prismUi.ClipboardList,24),
+    h('div',null,h('h3',null,'为「'+paper.title+'」创建研究计划'),h('p',{className:'prism-muted'},'从两步研究和一次人工复核开始。可以增删、调整步骤，不会自动发给模型。')),
+    planning?guidedButton('创建研究计划',createGuidedPlan,{primary:true,disabled:formDisabled,id:'guided-create-plan'}):guidedButton('前往研究计划',()=>onNavigate('planning'),{primary:true})):
+   !boundToPaper?h(React.Fragment,null,h('p',{role:'status'},'项目或论文已更新。可为当前版本新建计划，旧计划仍可在更多研究工具查看。'),planning?guidedButton('为当前版本创建计划',createGuidedPlan,{primary:true,disabled:formDisabled||editorDirty}):guidedButton('前往研究计划',()=>onNavigate('planning'),{primary:true})):
    !form?h('p',{role:'alert'},'请在更多研究工具中修正步骤配置。原草稿仍在。'):
    h(React.Fragment,null,
     scopedInstances.length>1?h('label',null,'研究计划',h('select',{value:selected,onChange:event=>chooseGuidedInstance(event.target.value)},scopedInstances.map((item,index)=>h('option',{key:item.id,value:item.id},'计划 '+(index+1)+' · '+new Date(item.createdAt).toLocaleDateString('zh-CN'))))):null,
     planning&&previousFlowDraft&&previousFlowDraft.base!==flowBase(row)?h('details',null,h('summary',null,'查看旧版本步骤草稿'),h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},previousFlowDraft.text)):null,
-    h('div',{className:'prism-actions'},
+    questionEditor(),
+    h('div',{className:'prism-actions studio-plan-actions'},
      h(FlowOutputRequirements,{key:row.id,snapshot:flowOutputRequirementsCore.currentOutputRequirements(row),drafts:store.editorDrafts,draftScope:flowScope(row),presetLibrary,
       disabled:formDisabled,onSave:async (text,expectedVersion)=>{
        const target=suggestionTarget(savedVersion.nodes[0].id);
@@ -466,8 +500,9 @@ function ResearchInstancesPanel({
        sync(view);
        if(executing)setProgressVersion(value=>value+1);
       }}),
+     planning?h(StudioPlanTemplates,{disabled:formDisabled||editorDirty,onUse:selectedStudyTemplate}):null,
      planning&&savedVersion?.nodes.some(item=>item.kind==='work')?
-      guidedButton(wholePlanOpen?'收起 AI 计划建议':'与 AI 讨论研究计划',()=>setWholePlanOpen(open=>!open)):null),
+      studioAction(prismUi.MessagesSquare,wholePlanOpen?'收起 AI 计划建议':'与 AI 讨论研究计划',()=>setWholePlanOpen(open=>!open)):null),
     guidedExecutionProps('plan',suggestionTarget(savedVersion.nodes[0].id))?h(ExecutionPreferencesPanel,{
      key:row.id,preferences:executionTargetsCore.currentExecutionPreferences(row),history:row.executionPreferenceHistory,
      node:savedVersion.nodes.find(item=>item.id===nodeId),disabled:formDisabled,
@@ -478,11 +513,16 @@ function ResearchInstancesPanel({
      },
     }):null,
     planning&&wholePlanOpen?guidedWholePlan():null,
-    h('div',{className:'prism-steps-editor'},
+    h('div',{className:'prism-steps-editor studio-steps'},
      h('div',{className:'prism-step-list','aria-label':'步骤列表'},
-      form.nodes.map((item,index)=>h('button',{key:item.id,type:'button',className:'prism-step-option','aria-pressed':nodeId===item.id,onClick:()=>selectGuidedNode(item.id)},(index+1)+'. '+item.name,
-       executing&&progress?.rows[item.id]?h('small',{className:'prism-step-status'},' · '+(sendingNode===item.id?'正在调用模型':progress.rows[item.id].state)):null)),
-      planning?guidedButton('添加步骤',addGuidedStep,{disabled:formDisabled,id:'guided-add-step'}):null),
+      h('h3',null,'研究步骤',h('small',null,form.nodes.length+' 步')),
+      form.nodes.map((item,index)=>h('button',{key:item.id,type:'button',className:'prism-step-option','aria-label':(index+1)+'. '+item.name+(executing&&progress?.rows[item.id]?' · '+(sendingNode===item.id?'正在调用模型':progress.rows[item.id].state):''),'aria-pressed':nodeId===item.id,onClick:()=>selectGuidedNode(item.id)},
+       h('span',{className:'studio-number'},index+1,h('span',{className:'studio-sr-only'},'. ')),
+       h('span',{className:'studio-step-name'},item.name,
+       executing&&progress?.rows[item.id]?h('small',{className:'prism-step-status'},sendingNode===item.id?'正在调用模型':progress.rows[item.id].state):
+       planning?h('small',{className:'prism-step-status'},item.kind==='review'?'人工复核':item.dependsOn.length?'使用上游材料':'研究任务'):null),
+       nodeId===item.id?studioIcon(prismUi.ChevronRight,15):null)),
+      planning?studioAction(prismUi.Plus,'添加步骤',addGuidedStep,{disabled:formDisabled,variant:'ghost','data-testid':'guided-add-step'}):null),
      planning?guidedEditor():guidedExecution())),
   error?h('p',{role:'status'},error):null):null;
  const legacyPanel=h('section',{'data-testid':'research-instances','aria-busy':busy,style:box},h('h2',null,'研究计划管理'),h('p',null,accountModel?'选择论文、模板或已有计划，创建独立研究计划。':'从已关联论文创建独立计划。'),error&&!guided?h('p',{role:'alert'},error):null,h('button',{disabled:busy,onClick:()=>refresh(false)},'刷新独立实例（不恢复许可）'),h('button',{disabled:busy,onClick:()=>refresh(true)},'刷新实例记录（保留编辑草稿）'),editorDirty?h('p',null,'当前实例图配置有未保存草稿。'):null,h('p',null,'项目：',projectId,'；全局实例归属：',activeId??'无'),

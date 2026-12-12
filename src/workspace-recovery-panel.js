@@ -25,7 +25,7 @@ function WorkspaceRecovery({ recovery, store, onRestore, canSave }) {
   const coverage = info => !info ? null : info.version === 1
     ? 'exp.3 副本含正文、项目、流程与请求记录。PDF 原件、阅读摘录、论证和编辑草稿未包含。'
     : '含正文、项目、流程与请求记录 · PDF 原件 ' + info.originals + ' 份 · 阅读摘录 ' + info.excerpts + ' 条 · 论证 ' + info.arguments
-       + ' 个版本 · 编辑草稿 ' + info.drafts + ' 份。' + (info.missingOriginals ? '当前正文引用的原件有 ' + info.missingOriginals + ' 份不在原件库，请用匹配的原 PDF 补存。' : '');
+       + ' 个版本' + (info.version>=3?' · 研究判断 '+info.judgments+' 个版本':'') + ' · 编辑草稿 ' + info.drafts + ' 份。' + (info.missingOriginals ? '当前正文引用的原件有 ' + info.missingOriginals + ' 份不在原件库，请用匹配的原 PDF 补存。' : '');
   return h('details', { className: 'prism-workspace prism-recovery', open: state.empty && !!state.current ? true : undefined },
     h('summary', null, h('span', { role: 'status' }, status)),
     h('div', { className: 'prism-recovery-content' },

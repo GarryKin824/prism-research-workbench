@@ -1,6 +1,10 @@
 function OutputRequirementsPresets({ library, text, disabled, onAppend }) {
   const core=flowOutputRequirementsCore;
   const builtIn=core.ANTI_DEFENSIVE_WRITING_PRESET;
+  const defaults=[builtIn,
+    {id:'study-general',name:'研究依据与边界',text:studioCore.STUDY_TEMPLATES.general},
+    {id:'study-short',name:'精简研读',text:studioCore.STUDY_TEMPLATES.short},
+    ...studioCore.STUDY_TEMPLATES.plans.map((row,i)=>({id:'study-'+i,name:row.name,text:studioCore.STUDY_TEMPLATES.short+'\n'+row.extra}))];
   const [view,setView]=React.useState({raw:null,presets:[]});
   const [id,setId]=React.useState(builtIn.id);
   const [editing,setEditing]=React.useState(null);
@@ -8,7 +12,7 @@ function OutputRequirementsPresets({ library, text, disabled, onAppend }) {
   const [message,setMessage]=React.useState('');
   const [problem,setProblem]=React.useState('');
   const pending=React.useRef(false);
-  const selected=view.presets.find(item=>item.id===id)??builtIn;
+  const selected=[...defaults,...view.presets].find(item=>item.id===id)??builtIn;
   const locked=disabled||busy;
   const alreadyAdded=core.hasOutputRequirementsPreset(text,selected.text);
 
@@ -71,13 +75,13 @@ function OutputRequirementsPresets({ library, text, disabled, onAppend }) {
   return h('details',{className:'prism-output-presets'},
     h('summary',null,'写作预设'),
     h('label',null,'选择预设',h('select',{value:selected.id,disabled:locked||!!editing,onChange:event=>{setId(event.target.value);setMessage('');setProblem('')}},
-      h('option',{value:builtIn.id},builtIn.name),view.presets.map(item=>h('option',{key:item.id,value:item.id},item.name)))),
+      defaults.map(p=>h('option',{key:p.id,value:p.id},p.name)),view.presets.map(item=>h('option',{key:item.id,value:item.id},item.name)))),
     h('details',null,h('summary',null,'查看所选预设的规则'),
       h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},selected.text)),
     h('div',{className:'prism-actions'},
       h('button',{type:'button',disabled:locked||alreadyAdded,onClick:append},'追加到流程草稿'),
       h('button',{type:'button',disabled:locked||!!editing||!library.writable||!text.trim(),onClick:()=>edit()},'将草稿另存为预设'),
-      selected.id!==builtIn.id?h('button',{type:'button',disabled:locked||!!editing||!library.writable,onClick:()=>edit(selected)},'编辑我的预设'):null),
+      !defaults.includes(selected)?h('button',{type:'button',disabled:locked||!!editing||!library.writable,onClick:()=>edit(selected)},'编辑我的预设'):null),
     editing?h('form',{className:'prism-form',onSubmit:save,'aria-label':'编辑写作预设'},
       h('label',null,'预设名称',h('input',{value:editing.name,maxLength:80,required:true,disabled:locked,onChange:event=>setEditing({...editing,name:event.target.value})})),
       h('label',null,'预设规则',h('textarea',{value:editing.text,rows:5,required:true,disabled:locked,onChange:event=>setEditing({...editing,text:event.target.value})})),

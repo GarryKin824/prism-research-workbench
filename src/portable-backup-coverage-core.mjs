@@ -110,7 +110,23 @@ export function deriveValidatedPortableBackupCoverage({envelope, summary, byteSh
       details:status === 'included' ? details.filter(([, n]) => Number.isSafeInteger(n)).map(([label, count]) => ({label, count})) : [],
       byteLength:status === 'included' ? bytes(components[id]) : null};
   });
-  const researchRows=[['resultsRaw','instanceManualResultsRaw','独立实例人工结果'],['reviewsRaw','instanceReviewDecisionsRaw','独立实例人工审核决定'],['findingsRaw','instanceFindingsRaw','独立实例结论与引文附件']].map(([field,id,label])=>{const represented=has(envelope,'instanceResearchEntries'),entries=represented?envelope.instanceResearchEntries:[],present=entries.filter(e=>e[field]!==null),count=represented?present.reduce((n,e)=>n+JSON.parse(e[field]).records.length,0):null;return {id,label,status:!represented?'not-represented':present.length?'included':'absent',count:present.length?count:null,countKey:id,unit:'条记录',payloadRepresentation:'per-project-raw-strings',byteLength:present.reduce((n,e)=>n+bytes(e[field]),0),details:[],projects:entries.map(e=>({projectId:e.projectId,status:e[field]===null?'absent':'included',count:e[field]===null?null:JSON.parse(e[field]).records.length}))}});
+  const fields = [
+    ['resultsRaw','instanceManualResultsRaw','独立实例人工结果'],
+    ['reviewsRaw','instanceReviewDecisionsRaw','独立实例人工审核决定'],
+    ['findingsRaw','instanceFindingsRaw','独立实例结论与引文附件'],
+  ];
+  const represented=has(envelope,'instanceResearchEntries');
+  const entries=represented?envelope.instanceResearchEntries:[];
+  if(entries.some(e=>has(e,'executionsRaw'))) fields.push(['executionsRaw','instanceExecutionReceipts','模型请求与回执']);
+  if(entries.some(e=>has(e,'judgmentsRaw'))) fields.push(['judgmentsRaw','studyJudgments','研究判断及其历史']);
+  const researchRows=fields.map(([field,id,label])=>{
+    const present=entries.filter(e=>e[field]!=null);
+    const length=e=>JSON.parse(e[field])[field==='judgmentsRaw'?'versions':'records'].length;
+    return {id,label,status:!represented?'not-represented':present.length?'included':'absent',
+      count:present.length?present.reduce((n,e)=>n+length(e),0):null,countKey:id,unit:'条记录',
+      payloadRepresentation:'per-project-raw-strings',byteLength:present.reduce((n,e)=>n+bytes(e[field]),0),details:[],
+      projects:entries.map(e=>({projectId:e.projectId,status:e[field]==null?'absent':'included',count:e[field]==null?null:length(e)}))};
+  });
   if(has(envelope,'instanceResearchEntries'))rows.push(...researchRows);
   const papers = project.papers.filter(row => row.paper !== null).map(row => row.paper);
   const documents = papers.filter(paper => paper.document).map(paper => ({

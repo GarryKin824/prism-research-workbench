@@ -3,6 +3,23 @@ import { emptyRecoveryDestination, inspectRecovery, recoveryBody, recoveryDataPa
 export { createWorkspaceMaterials } from './workspace-recovery-materials.mjs';
 export function createWorkspaceEditorDrafts(storage, namespace, volatileDrafts) {
   return {
+    pendingJudgments(projectId) {
+      const prefix=workspaceEditorDraftKey(namespace,'judgment',[projectId]).slice(0,-1)+',';
+      const keys=new Set(volatileDrafts.keys());
+      for(let i=0;i<storage.length;i++){
+        const key=storage.key(i);
+        if(key?.startsWith(prefix))keys.add(key);
+      }
+      const items=[];
+      for(const key of keys){
+        if(typeof key!=='string'||!key.startsWith(prefix))continue;
+        const [paperId,id]=JSON.parse('['+key.slice(prefix.length));
+        if(typeof id!=='string'||typeof paperId!=='string'||key!==workspaceEditorDraftKey(namespace,'judgment',[projectId,paperId,id])) throw Error('STUDY_DRAFT_INVALID');
+        const item=this.read('judgment',[projectId,paperId,id]);
+        if(item)items.push({paperId,id,...item,volatile:volatileDrafts.has(key)});
+      }
+      return items;
+    },
     read(kind, ids) {
       const key = workspaceEditorDraftKey(namespace, kind, ids);
       try { return volatileDrafts.has(key) ? volatileDrafts.get(key).value : JSON.parse(storage.getItem(key)); }

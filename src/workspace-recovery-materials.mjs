@@ -61,7 +61,7 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
       const [freshRows, freshPdf] = await Promise.all([annotationRows(), readVault(true)]);
       if (JSON.stringify(freshRows) !== JSON.stringify(rows) || JSON.stringify(freshPdf.records) !== pdfKey) throw Error('RECOVERY_CHANGED');
     }
-    return { annotations: rows, pdfBundle: pdfCache.packet, pdfKey };
+    return { version:3, annotations: rows, pdfBundle: pdfCache.packet, pdfKey };
   }
 
   async function occupied() {

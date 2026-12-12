@@ -49,7 +49,12 @@ export function createInstanceOutcomesOverviewController({store,storage,projectI
      if(!saved)continue;
      if(saved.status==='unknown')fail('INSTANCE_OUTCOMES_UNCERTAIN');
      const instance=instanceRows.find(item=>item.id===scope.instanceId);
-     return {record:clone(saved.record),sourcePaperRaw:instance.sourcePaperRaw,requirements:clone(instance.outputRequirements??[])};
+     const t=saved.record.binding.target;
+     const archived=instance.versions.map(raw=>JSON.parse(raw)).find(item=>item.sha256===t.workflowSha256);
+     const graph=archived?.state.graphs.find(row=>row.version===t.graphVersion);
+     const node=graph?.nodes.find(row=>row.id===t.nodeId);
+     return {record:clone(saved.record),sourcePaperRaw:instance.sourcePaperRaw,requirements:clone(instance.outputRequirements??[]),
+      nodeName:node?.name??''};
     }
    }
    return fail('INSTANCE_OUTCOMES_RESULT_MISSING');

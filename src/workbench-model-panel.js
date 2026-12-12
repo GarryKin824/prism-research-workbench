@@ -10,7 +10,7 @@ function workbenchModelNamespace(storageKey) {
 
 async function readWorkbenchModelStatus(signal) {
   const state=await readWorkbenchHostStatus(signal);
-  return state==='busy'?'ready':state==='unconfigured'?'unavailable':state;
+  return state;
 }
 
 async function readWorkbenchHostStatus(signal) {
@@ -73,6 +73,7 @@ function WorkbenchModelPanel({
   namespace, target, verifyNavigation, disabled, existingDraft, onAdopt, discussionText, paperText, pdfText,
   disabledHint, plan=false, review=false, discussionGoalBlank=false, prepareBasis, onHistoryChange, savedRequestId, revisionId,
   requirementsVersion, choice, hostAvailable=true, reviewBasisCurrent, workspaceRecovery,
+  question='', paperTitle='', requirementsSnapshot,
 }) {
   const discussion = discussionText !== undefined;
   const mode = plan ? 'plan' : discussion ? 'discussion' : review?'review':'step';
@@ -94,9 +95,18 @@ function WorkbenchModelPanel({
   const [includePaper, setIncludePaper] = React.useState(false);
   const [excerptMode,setExcerptMode]=React.useState(false);
   const [range,setRange]=React.useState(null);
-  const [firstPage,setFirstPage]=React.useState(()=>String(pdfText?.pageSpans[0]?.page??1));
-  const [lastPage,setLastPage]=React.useState(()=>String(pdfText?.pageSpans[0]?.page??1));
-  const pageId=React.useId();
+  const [pages,setPages]=React.useState(''),[blind,setBlind]=React.useState(false);
+  const documentView=React.useMemo(()=>({text:paperText||'',pdfText}),[paperText,pdfText]);
+  const selectedPages=React.useMemo(()=>{
+    if(!includePaper||!pdfText||excerptMode)return null;
+    if(!pages.trim())return {error:'请输入页码或打开「查找原页」。'};
+    try{return studioCore.selectStudyPages(documentView,pages)}
+    catch(error){return {error:error.pages?'第 '+studioCore.pageListLabel(error.pages)+' 页没有提取文字。请核对原页，调整后再选。':'页码无效。可输入 3-4、7，每页只会发送一次。'}}
+  },[documentView,includePaper,pdfText,excerptMode,pages]);
+  const hasStudyPlan=!!(plan&&paperTitle);
+  const stageSource=!!(!discussion||hasStudyPlan);
+  const noMaterial=!!(includePaper&&paperText&&(excerptMode?!range:pdfText&&!selectedPages?.range));
+  const tooLong=question.length>2500;
   const current = React.useRef(null);
   const active = React.useRef(false);
   const waiting = React.useRef(false);
@@ -108,7 +118,7 @@ function WorkbenchModelPanel({
     storage: globalThis.localStorage, namespace: target.namespace, projectId: target.projectId,
     withLock: canLock ? (key, fn) => navigator.locks.request(key, { mode: 'exclusive' }, fn) : undefined,
   }), [target.namespace, target.projectId, canLock]);
-  const scope = JSON.stringify([targetRaw, disabled, discussionText, includePaper, excerptMode, range, firstPage,lastPage, revisionId, requirementsVersion,choice,hostAvailable]);
+  const scope = JSON.stringify([targetRaw, disabled, discussionText, includePaper, excerptMode, range, pages,blind, revisionId, requirementsVersion,choice,hostAvailable,question,paperTitle]);
   current.current = scope;
   const isCurrent = () => active.current && current.current === scope;
   const path = workbenchModelCore.WORKBENCH_MODEL_PATH;
@@ -117,7 +127,9 @@ function WorkbenchModelPanel({
   const latestReply = stepHistory.findLast(row => row.state === 'returned' && row.mode === mode
     && JSON.stringify(row.input.target) === targetRaw
     && (!revisionId || row.basis?.revision?.review.id===revisionId)
-    && (!discussion || discussionGoalBlank || row.input.text===flowOutputRequirementsCore.applyOutputRequirements(discussionText,row.outputRequirements))
+    && (!discussion || discussionGoalBlank || (hasStudyPlan&&row.basis?.planTitle
+      ?row.basis.question===question&&row.basis.planTitle===paperTitle
+      :row.input.text===flowOutputRequirementsCore.applyOutputRequirements(discussionText,row.outputRequirements)))
     && (!review || (reviewBasisCurrent?.(row.basis?.upstream)??true)));
   const visibleReply = latestReply && ![dismissed,savedRequestId].includes(latestReply.input.requestId) ? latestReply : null;
   const ready=manual||(automatic?automaticCapability?.ready===true:modelStatus==='ready');
@@ -203,9 +215,10 @@ function WorkbenchModelPanel({
         picked={start,end:start+fragment.length};
       }
       const context=await prepareBasis(target,checked,picked,isCurrent);
-      const record=await workbenchModelCore.createWorkbenchExecution(input,checked,'step',includeDocument,globalThis.crypto,context.basis,savedContext?.requirementsVersion);
+      const basis={...context.basis,...(savedContext?.question?{question:savedContext.question}:{})};
+      const record=await workbenchModelCore.createWorkbenchExecution(input,checked,'step',includeDocument,globalThis.crypto,basis,savedContext?.requirementsVersion);
       const wanted=flowOutputRequirementsCore.applyOutputRequirements(
-        workbenchModelCore.composeWorkbenchStepText(checked.node.prompt,document?.text,includeDocument,context.basis),record.outputRequirements);
+        workbenchModelCore.composeWorkbenchStepText(checked.node.prompt,document?.text,includeDocument,basis),record.outputRequirements);
       if(input.sourceSha256!==checked.instance.sourceSha256||input.text!==wanted)throw Error('MODEL_EXECUTION_SOURCE_CHANGED');
       const result=await readAutomatic('status',{requestId:input.requestId,inputSha256:record.inputSha256},AbortSignal.timeout(10000));
       if(result.state!=='returned'||result.reply?.finish!=='stop')throw Error('MODEL_RECOVERY_NOT_COMPLETE');
@@ -235,29 +248,34 @@ function WorkbenchModelPanel({
   }
 
   async function prepare() {
-    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || !ready || visibleReply || discussion&&discussionGoalBlank) return;
+    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || tooLong || noMaterial || visibleReply || discussion&&discussionGoalBlank) return;
     setBusy(true);
     setPreview(null);
     setNotice('');
     try {
       const checked = await verifyNavigation(target, isCurrent);
       const document = JSON.parse(checked.instance.sourcePaperRaw).document;
-      const attach = Boolean(!discussion && includePaper && paperText);
+      const attach = Boolean(stageSource && includePaper && paperText);
       if (attach && document?.text !== paperText) throw Error('MODEL_EXECUTION_SOURCE_CHANGED');
       if (attach && excerptMode && !range) throw Error('MODEL_SOURCE_RANGE');
-      const chosenPages=attach&&pdfText&&!excerptMode?readingEvidenceCore.pdfPageRange(document,Number(firstPage),Number(lastPage)):null;
-      const pickedRange=chosenPages?{start:chosenPages.start,end:chosenPages.end}:attach&&excerptMode?range:null;
+      if(attach&&pdfText&&!excerptMode&&!selectedPages?.range)throw Error('PDF_SOURCE_PAGE_MISSING');
+      const pickedRange=attach?(excerptMode?range:selectedPages?.range??null):null;
       const context=prepareBasis && !discussion ? await prepareBasis(target,checked,pickedRange,isCurrent) : null;
-      const basis=context?.basis??(pickedRange?{range:pickedRange,upstream:[],revision:null}:null);
+      const basis=stageSource&&(context||pickedRange||question.trim()||hasStudyPlan)?{
+        ...(context?.basis??{range:pickedRange,upstream:[],revision:null}),
+        ...(question.trim()?{question}:{}),...(hasStudyPlan?{planTitle:paperTitle}:{}),
+        ...(review&&attach&&blind?{blind:true}:{}),
+      }:null;
       const compose=review?workbenchModelCore.composeWorkbenchReviewText:workbenchModelCore.composeWorkbenchStepText;
-      const task=discussion ? discussionText : compose(checked.node.prompt,document?.text,attach,basis);
+      const task=hasStudyPlan?workbenchModelCore.composeWorkbenchPlanText(basis,document?.text,attach):
+        discussion?discussionText:compose(checked.node.prompt,document?.text,attach,basis);
       const requirements=flowOutputRequirementsCore.currentOutputRequirements(checked.instance);
       const text=flowOutputRequirementsCore.applyOutputRequirements(task,requirements);
       const input = await workbenchModelCore.makeWorkbenchModelInput(target, checked, namespace, globalThis.crypto, text,choice);
       const execution = await workbenchModelCore.createWorkbenchExecution(input, checked, mode, attach,globalThis.crypto,basis);
-      const verify=()=>{checked.verify();context?.verify();};
+      const verify=()=>{if(!isCurrent())throw Error('MODEL_EXECUTION_SOURCE_CHANGED');checked.verify();context?.verify();};
       verify();
-      if (isCurrent()) setPreview({ execution, verify, pages:chosenPages?.pages??null });
+      if (isCurrent()) setPreview({ execution, verify, scope });
     } catch (error) {
       if (isCurrent()) setNotice({
         MODEL_INPUT_INVALID:'请求超过 24,000 字节或内容无效。长度包含流程输出要求，请缩短正文片段或其他输入。',
@@ -275,7 +293,7 @@ function WorkbenchModelPanel({
   }
 
   async function send() {
-    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || !preview || !ready) return;
+    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || !preview || !ready || !isCurrent() || preview.scope!==scope) return;
     const { execution, verify } = preview;
     const { input } = execution;
     waiting.current = true;
@@ -444,23 +462,14 @@ function WorkbenchModelPanel({
   }
 
   const pre = text => h('pre', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 300, overflow: 'auto' } }, text);
-  return h('section', { 'data-testid': 'workbench-node-model', 'aria-busy': busy },
+  return h('section', { 'data-testid': 'workbench-node-model', 'aria-busy': busy,className:'studio-model' },
     h('h4', null, plan?'AI 计划建议':discussion?'AI 规划':review?'AI 辅助复核':'模型执行'),
     h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(choice),manual?' · 人工交接':automatic?' · 自动执行':' · 宿主直连'),
-    !discussion && paperText && !preview && !visibleReply && !disabled ? h('div',null,
-      h('label', null,h('input', {type:'checkbox', checked:includePaper, disabled:busy,
-        onChange:event=>setIncludePaper(event.target.checked)}),'附上论文正文'),
-      includePaper&&pdfText&&!excerptMode?h('div',{className:'prism-form'},
-        h('p',{className:'prism-muted',id:pageId+'-hint'},'选定页的提取文字才发送。页号按 PDF 文件内顺序；图像页和未提取页不发送。'),
-        h('label',{htmlFor:pageId+'-first'},'PDF 起始页',h('input',{id:pageId+'-first',type:'number',min:1,max:pdfText.pagesRead,step:1,'aria-describedby':pageId+'-hint',value:firstPage,disabled:busy,onChange:e=>setFirstPage(e.target.value)})),
-        h('label',{htmlFor:pageId+'-last'},'PDF 结束页',h('input',{id:pageId+'-last',type:'number',min:1,max:pdfText.pagesRead,step:1,'aria-describedby':pageId+'-hint',value:lastPage,disabled:busy,onChange:e=>setLastPage(e.target.value)}))):null,
-      includePaper ? h('label',null,h('input',{type:'checkbox',checked:excerptMode,disabled:busy,
-        onChange:event=>{setExcerptMode(event.target.checked);setRange(null);}}),'只发送我选中的正文片段') : null,
-      includePaper&&excerptMode ? h('label',null,'在正文中选中要发送的文字',
-        h('textarea',{value:paperText,readOnly:true,rows:8,disabled:busy,'data-testid':'model-source-selection',
-          onSelect:event=>{const {selectionStart:start,selectionEnd:end}=event.currentTarget;
-            setRange(end>start?{start,end}:null);}}),
-        h('span',{role:'status'},range?'已选择 '+(range.end-range.start)+' 个文本位置':'还未选择片段')) : null) : null,
+    stageSource && paperText && !preview && !visibleReply && !disabled && !outstanding ? h(StudioMaterials,{
+      document:documentView,include:includePaper,setInclude:setIncludePaper,excerpt:excerptMode,setExcerpt:setExcerptMode,
+      busy,review,selection:range,setSelection:setRange,selectedPages,pages,setPages,blind,setBlind,
+    }) : null,
+    tooLong?h('p',{role:'alert'},'研究问题超过 2,500 字符。请在研究计划中提炼单篇问题。'):null,
     disabled && !discussion ? h('p', null, disabledHint||'请先保存当前步骤。') : null,
     !manual&&!automatic?h('p',{role:'status'},({checking:'正在读取 DSH 状态。',unconfigured:'此工作台未配置 DSH 直连。',
       unavailable:'暂时无法读取 DSH 连接。', 'signed-out':'DSH 未登录。可从左下角账号菜单登录 DeepSeek。',
@@ -498,18 +507,28 @@ function WorkbenchModelPanel({
       recoveryPreview?h('div',null,h('p',null,'已核对请求 '+recoveryPreview.record.input.requestId),pre(recoveryPreview.result.reply.answer),
         h('button',{type:'button',disabled:busy,onClick:saveRecovery},'登记这份已完成回执')):null):null,
     !preview && !visibleReply && !outstanding ? h('button', { className:'prism-primary',
-      disabled:disabled||busy||!canLock||!history||!ready||discussion&&discussionGoalBlank,onClick:prepare },
+      disabled:disabled||busy||!canLock||!history||tooLong||noMaterial||discussion&&discussionGoalBlank,onClick:prepare },
       plan?'预览计划请求':discussion?'预览讨论请求':review?'预览辅助复核':revisionId?'预览返修请求':'预览模型请求') : null,
-    preview ? h('div', null,
+    preview&&preview.scope===scope ? h('section',{className:'studio-request-preview','data-testid':'studio-preview'},
+      h('div',{className:'prism-view-heading'},h('h4',null,'核对本次请求'),
+        h('span',{className:'studio-tag'},ready?(manual?'待交接':'待确认'):'仅本机预览')),
       h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(preview.execution.input.execution),' · 输入 ',
         new TextEncoder().encode(preview.execution.input.text).length,' / 24,000 字节',manual||automatic?'':' · 输出上限 512 tokens'),
-      preview.pages?h('p',{className:'prism-muted'},'本次附正文的 PDF 文件内页：'+preview.pages.join('、')):null,
+      h('meter',{min:0,max:24000,value:studioCore.byteLength(preview.execution.input.text),'aria-label':'请求长度'}),
+      stageSource?h(StudioSourceSummary,{document:documentView,execution:preview.execution}):null,
+      h(StudioRequirementsDelta,{used:preview.execution.outputRequirements,current:requirementsSnapshot}),
       h('p',{className:'prism-muted'},manual?'PRISM 交接不发出请求。外部执行端的额度与费用需在该端核对。'
         :automatic?'标准服务级别。仅在独立账号的含额度条件通过时发出请求。'
-        :'宿主提供实际用量。当前费用与余额不可见，请核对后确认发送。'),pre(preview.execution.input.text),
+        :'宿主提供实际用量。当前费用与余额不可见，请核对后确认发送。'),
+      h('h4',null,'将发送的完整文字'),pre(preview.execution.input.text),
+      !ready?h('p',{className:'studio-warning'},'仅供检查输入，当前执行端尚不可用。请核对连接或更改执行端。'):null,
       h('button', { className:'prism-primary', disabled: disabled || busy || !ready, onClick: send }, manual?'保存待交接请求':'确认发送一次'),
       h('button', { onClick: () => setPreview(null) }, '取消预览')) : null,
-    visibleReply ? h('div', null,
+    visibleReply ? h('div', {className:'studio-reply'},
+      visibleReply.basis?.question&&question!==visibleReply.basis.question?
+        h('p',{className:'studio-warning'},'答复对应先前的问题。请先核对原始输入。'):null,
+      stageSource?h(StudioSourceSummary,{document:documentView,execution:visibleReply,answer:visibleReply.reply.answer}):null,
+      h(StudioRequirementsDelta,{used:visibleReply.outputRequirements,current:requirementsSnapshot}),
       h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(visibleReply.input.execution),
         visibleReply.input.execution?.channel==='manual'?' · 手工登记，外部来源待核验':
           visibleReply.input.execution?.channel==='automatic'?' · 外部自动执行回执':' · 宿主回执',
@@ -527,9 +546,10 @@ function WorkbenchModelPanel({
         h('p',null,row.input.requestId,(row.reply?.externalSessionId??row.native?.sessionId)
           ?' · 外部会话 '+(row.reply?.externalSessionId??row.native?.sessionId):''),
         row.code&&automaticStatusLabels[row.code]?h('p',null,automaticStatusLabels[row.code]):null,
-        h('details',null,h('summary',null,row.outputRequirements?.version
-          ?'本次使用的流程输出要求 · 第 '+row.outputRequirements.version+' 版':'本次没有保存流程输出要求'),
-          row.outputRequirements?.text?pre(row.outputRequirements.text):null),
+        h(StudioRequirementsDelta,{used:row.outputRequirements,current:requirementsSnapshot}),
+        h('details',null,h('summary',null,'本次输入与步骤版本'),h('p',null,'任务版本 ',row.promptVersion,' · 输入指纹 ',row.inputSha256),
+          JSON.stringify(row.input.target)===targetRaw&&stageSource?h(StudioSourceSummary,{document:documentView,execution:row,answer:row.reply?.answer}):null,
+          pre(row.input.text)),
         row.native?.turnId?h('p',null,'外部执行 '+row.native.turnId):null,
         row.native?.partial?h(React.Fragment,null,h('p',null,'未完成或来源待核对的文字'),pre(row.native.partial)):null,
         row.reply?.usage?h('p',null,'用量 ',JSON.stringify(row.reply.usage)):null,

@@ -423,7 +423,7 @@ function PrismButtonToolbar({ label, controls, actions, exportLabel, exports = [
   const nativeFocusGroup = typeof globalThis.HTMLElement === 'function' && 'focusGroup' in HTMLElement.prototype;
   const [active, setActive] = React.useState(0);
   function moveFocus(event) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
     const offset = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!offset && event.key !== 'Home' && event.key !== 'End') return;
     const bar = event.currentTarget;
@@ -454,7 +454,7 @@ function PrismTableToolbar({ refresh, ...props }) {
   return h(PrismButtonToolbar, { ...props, actions: [refresh] });
 }
 
-function PrismTabStrip({ items, active, onSelect, label, prefix, panelPrefix, className }) {
+function PrismTabStrip({ items, active, onSelect, label, prefix, panelPrefix, className, vertical=false, icons={} }) {
   const list = React.useRef(null);
   const nativeFocusGroup = typeof globalThis.HTMLElement === 'function' && 'focusGroup' in HTMLElement.prototype;
   React.useLayoutEffect(() => {
@@ -463,6 +463,7 @@ function PrismTabStrip({ items, active, onSelect, label, prefix, panelPrefix, cl
       if (!scroller.clientWidth) return;
       const selected = scroller.querySelector('[aria-selected=true]');
       if (!selected) return;
+      if(vertical)return;
       const bounds = scroller.getBoundingClientRect();
       const tab = selected.getBoundingClientRect();
       if (tab.left < bounds.left) scroller.scrollLeft += tab.left - bounds.left - 4;
@@ -475,151 +476,26 @@ function PrismTabStrip({ items, active, onSelect, label, prefix, panelPrefix, cl
     return () => observer.disconnect();
   }, [active, items.length]);
   function moveTab(event) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
     const tabs = [...event.currentTarget.querySelectorAll('[role=tab]')];
     const index = tabs.indexOf(event.target);
     if (index < 0) return;
     const direction = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
-    const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const offset = (vertical ? {ArrowUp:-1,ArrowDown:1} : { ArrowLeft: -1, ArrowRight: 1 })[event.key];
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
-      : offset ? (index + offset * direction + tabs.length) % tabs.length : null;
+      : offset ? (index + offset * (vertical?1:direction) + tabs.length) % tabs.length : null;
     if (next === null) return;
     event.preventDefault();
     tabs[next].focus();
   }
   return h(prismUi.TabsList, { ref:list, className:'prism-steps' + (className ? ' ' + className : ''), role:"tablist", "aria-label":label,
-    focusgroup:"tablist nomemory wrap", onKeyDown:nativeFocusGroup ? undefined : moveTab },
+    "aria-orientation":vertical?"vertical":"horizontal", focusgroup:vertical?"tablist nomemory wrap block":"tablist nomemory wrap", onKeyDown:nativeFocusGroup ? undefined : moveTab },
       items.map(([id, text]) => h(prismUi.TabsTrigger, {
         key: id, type: "button", id: prefix + id, className: "prism-step", role: "tab",
         "aria-controls": panelPrefix + id, "aria-selected": active === id, focusgroupstart: active === id ? '' : undefined,
         tabIndex: nativeFocusGroup ? undefined : active === id ? 0 : -1,
-        onClick: () => onSelect(id),
-      }, text)));
-}
-
-function GuidedWorkspaceChrome({ project, paper, papers, onSelect, modelStatus, area, destination,
-  onNavigate, onShortcut, onArchive, onRestore, canRead, canSelectPaper, scopeStatus, children }) {
-  const [navigationOpen, setNavigationOpen] = React.useState(false);
-  const toggle = React.useRef(null);
-  const navigationId = React.useId();
-  const connection = {
-    ready: 'DeepSeek 账号已就绪', 'signed-out': 'DeepSeek 待登录',
-    unavailable: 'DeepSeek 暂不可用', checking: '正在读取 DeepSeek 状态', local: 'DeepSeek 直连未配置',
-    'owner-required': '需要重新授权本机宿主',
-  };
-  const groups = [
-    ['资料', [
-      ['library','论文库',prismUi.LibraryBig],
-      ['reader','正文阅读',prismUi.BookOpen,!canRead],
-      ['reading','摘录与证据',prismUi.Waypoints],
-    ]],
-    ['研究', [
-      ['planning','编辑步骤',prismUi.ClipboardList],
-      ['execution','开始研究',prismUi.Play],
-      ['argument','研究论证',prismUi.Network,!project?.id],
-      ['progress','研究进度',prismUi.ListChecks],
-      ['saved','成果与导出',prismUi.FileOutput],
-    ]],
-  ];
-  const section = groups.flatMap(([, items]) => items).find(([id]) => id === destination)?.[1]
-    ?? (area === 'results' ? '研究成果' : guidedStages.find(([id]) => id === area)?.[1]);
-  function shortcut(id) {
-    if (onShortcut(id) !== false) setNavigationOpen(false);
-  }
-  function icon(Component) {
-    return h(Component,{size:16,strokeWidth:1.65,'aria-hidden':true});
-  }
-  function railButton(label, Icon, action, className) {
-    return h('button',{type:'button',className:'prism-rail-button'+(className?' '+className:''),'aria-label':label,title:label,onClick:action},icon(Icon));
-  }
-  return h('div',{className:'prism-frame','data-navigation-open':navigationOpen},
-    h('nav',{className:'prism-rail','aria-label':'工作台快捷入口'},
-      railButton('回到论文库',prismUi.Layers3,()=>shortcut('library'),'prism-rail-brand'),
-      railButton('查找本地论文',prismUi.Search,()=>shortcut('search')),
-      railButton('项目便携备份',prismUi.FileOutput,onArchive),
-      railButton('打开基础档案备份与恢复',prismUi.Archive,onRestore)),
-    h('header',{className:'prism-header prism-topbar'},
-      h('div',{className:'prism-command-bar'},
-        h('button',{type:'button',ref:toggle,className:'prism-navigation-toggle','aria-expanded':navigationOpen,
-          'aria-controls':navigationId,onClick:()=>setNavigationOpen(value=>!value)},icon(prismUi.PanelLeft),'导航'),
-        h('nav',{className:'prism-breadcrumb','aria-label':'当前位置'},
-          h('ol',null,h('li',null,'工作台'),h('li',{'aria-hidden':true},icon(prismUi.ChevronRight)),
-            h('li',{'aria-current':'page'},section))),
-        h('div',{className:'prism-command-actions'},
-          h('button',{type:'button',className:'prism-search-command','aria-label':'查找论文',title:'查找本地论文',
-            onClick:()=>shortcut('search')},icon(prismUi.Search),h('span',null,'查找论文')),
-          h(prismUi.Badge,{className:'prism-connection',variant:'outline',role:'status',
-            'data-ready':modelStatus==='ready','data-testid':'workspace-model-status'},connection[modelStatus]))),
-      h(PrismTabStrip,{items:guidedStages,active:area,onSelect:id=>onNavigate(id,false),label:'研究步骤',
-        prefix:'workspace-tab-',panelPrefix:'workspace-zone-',className:'prism-stage-tabs'}),
-      h('section',{className:'prism-context','aria-label':'当前工作上下文'},
-        h('div',{className:'prism-context-item'},h('small',null,project?'项目':'范围'),h('strong',null,project?.title||'共享论文库')),
-        h('label',{className:'prism-context-item'},h('small',null,'论文'),
-          papers.length?h('select',{'aria-label':'当前论文',value:paper?.id||'',disabled:!canSelectPaper,onChange:event=>{
-            if(onSelect(event.target.value)===false)event.target.value=paper?.id||'';
-          }},!paper?h('option',{value:''},'请选择论文'):null,papers.map(item=>h('option',{key:item.id,value:item.id},item.title)))
-            :h('strong',null,'未选择论文')))),
-    h('aside',{id:navigationId,className:'prism-sidebar','aria-label':'项目与研究导航',onKeyDown:event=>{
-      if(event.key==='Escape'&&navigationOpen&&toggle.current?.getClientRects().length){
-        setNavigationOpen(false);toggle.current.focus();event.stopPropagation();
-      }
-    }},
-      h('div',{className:'prism-sidebar-pane'},
-        h('header',{className:'prism-sidebar-brand'},h('h1',null,'PRISM'),
-          PRISM_DEVELOPMENT_PREVIEW?h('span',{className:'prism-preview-label'},'本地预览'):null),
-        h('nav',{'aria-label':'研究工作区'},groups.map(([label, items])=>
-          h('section',{className:'prism-nav-group',key:label},
-            h('h2',null,label),
-            h('ul',null,items.map(([id,text,Icon,disabled])=>h('li',{key:id},
-              h('button',{type:'button',className:'prism-nav-item','aria-label':text+'（工作区导航）',
-                'aria-current':destination===id?'page':undefined,disabled:!!disabled,
-                onClick:()=>shortcut(id)},icon(Icon),h('span',null,text)))))))),
-        h('section',{className:'prism-project-tree','aria-label':project?'项目论文':'共享论文',
-          'data-testid':'workspace-project-tree'},
-          h('h2',null,project?'当前项目':'论文范围'),
-          h('div',{className:'prism-project-branch'},icon(prismUi.FolderOpen),h('strong',null,project?.title||'共享论文库')),
-          papers.length?h('ul',null,papers.map(item=>h('li',{key:item.id},
-            h('button',{type:'button',className:'prism-tree-item','aria-label':'选择论文：'+item.title,
-              title:item.title,'aria-current':paper?.id===item.id?'true':undefined,disabled:!canSelectPaper,onClick:()=>{
-                if(onSelect(item.id)!==false&&toggle.current?.getClientRects().length){
-                  setNavigationOpen(false);toggle.current.focus();
-                }
-              }},icon(prismUi.FileText),h('span',null,item.title))))):h('p',{className:'prism-muted'},scopeStatus||'暂无论文'),
-          h('button',{type:'button',className:'prism-tree-manage',onClick:()=>shortcut('planning')},'管理项目')),
-        h('div',{className:'prism-sidebar-archives'},
-          h('button',{type:'button',className:'prism-nav-item',onClick:()=>{
-            setNavigationOpen(false);onRestore();
-          }},icon(prismUi.Archive),'档案备份与恢复')))),
-    h('div',{className:'prism-main-surface'},children));
-}
-
-function GuidedLibrarySummary({ project, papers, ready, blocked }) {
-  const verified = ready && !blocked;
-  const documents = verified ? papers.filter(paper=>paper.document).length : 0;
-  const waiting = blocked ? '待核对' : '核验中';
-  return h('dl',{className:'prism-library-summary','aria-label':'当前论文库状态'},
-    h('div',null,h('dt',null,h(prismUi.FolderOpen,{size:15,'aria-hidden':true}),'当前范围'),h('dd',null,project?.title||'共享论文库')),
-    h('div',null,h('dt',null,h(prismUi.LibraryBig,{size:15,'aria-hidden':true}),'论文档案'),h('dd',null,verified?papers.length+' 篇':waiting)),
-    h('div',null,h('dt',null,h(prismUi.FileText,{size:15,'aria-hidden':true}),'有正文'),h('dd',null,verified?documents+' 篇':waiting)));
-}
-
-function GuidedLibraryTask({ paper, project, persistence, ready, blocked, canOpen, canPlan, planReady, onRead, onNavigate }) {
-  let state;
-  if (blocked) state = '当前论文档案待核对。';
-  else if (!ready) state = '正在核对项目论文关系。';
-  else if (!paper) state = project ? '导入或关联论文后，可在这里继续阅读。' : '创建项目后，可组织论文、研究步骤和证据。';
-  else if (!paper.document) state = '当前论文待挂接正文。';
-  else state = (persistence.saved ? '已保存正文 · ' : '当前内存正文 · ') + paper.document.filename;
-  return h('aside',{className:'prism-tile prism-task','aria-labelledby':'prism-task-title','data-testid':'guided-library-task'},
-    h('h2',{id:'prism-task-title'},paper?'当前论文':'当前任务'),
-    paper?h('strong',{className:'prism-task-paper'},paper.title):null,
-    h('p',{className:'prism-muted'},state),
-    h(ZoteroPaperSource,{paper}),
-    h('div',{className:'prism-actions'},
-      paper?guidedButton('阅读正文',onRead,{id:'open-paper-reader',primary:true,disabled:!canOpen}):null,
-      canPlan?guidedButton('编辑步骤',()=>onNavigate('planning'),{id:'guided-go-plan'}):null,
-      !project&&!paper?guidedButton('创建项目',()=>onNavigate('planning')):null,
-      paper&&planReady&&canPlan?guidedButton('开始研究',()=>onNavigate('execution')):null));
+        title:vertical?text:undefined,onClick: () => onSelect(id),
+      },icons[id]?studioIcon(icons[id]):null,h('span',null,text))));
 }
 
 function GuidedResultTools({ items, active, onSelect, panes, actions }) {
@@ -634,7 +510,7 @@ function GuidedResultTools({ items, active, onSelect, panes, actions }) {
       'aria-labelledby':tabPrefix+id,hidden:active!==id,tabIndex:active===id&&id==='saved'?0:undefined},panes[id])));
 }
 
-function GuidedResults({store,projectId,paper,active,onNavigate,planReady,currentPapers}) {
+function GuidedResults({store,projectId,paper,active,onNavigate,onNotebook,planReady,currentPapers}) {
   const [summary,setSummary]=React.useState({state:'loading'});
   const [inspection,setInspection]=React.useState(null);
   const [sourceError,setSourceError]=React.useState('');
@@ -650,10 +526,11 @@ function GuidedResults({store,projectId,paper,active,onNavigate,planReady,curren
       view.stable();
       const instances=view.papers[0]?.instances||[];
       const results=instances.flatMap(instance=>instance.results.map(item=>{
-        if(!item.record.execution)return item;
-        const review=instance.decisions.findLast(decision=>decision.status==='current'
+        let name;
+        try{name=view.sourceForResult(item.record.id).nodeName}catch{}
+        const review=instance.decisions.findLast(decision=>['current','historical','stale'].includes(decision.status)
           &&decision.record.upstream.some(result=>result.id===item.record.id));
-        return {...item,review:review?.record};
+        return {...item,name,review:review?.record};
       })).sort((a,b)=>Date.parse(b.record.createdAt)-Date.parse(a.record.createdAt));
       const incomplete=Object.values(view.sources).some(state=>state==='unavailable'||state==='unknown')||instances.some(instance=>instance.quarantined.length);
       setSummary({state:'ready',results,incomplete,sourceForResult:view.sourceForResult});
@@ -667,10 +544,10 @@ function GuidedResults({store,projectId,paper,active,onNavigate,planReady,curren
       const source=workbenchModelCore.workbenchResultInputSource(reveal());
       if(!source.fragment)return;
       const original=readingEvidenceCore.pdfOriginalAtCapture(source.paper);
-      if(original)source.fragment.source.pdfOriginal=original;
+      if(original)for(const part of source.fragments)part.source.pdfOriginal=original;
       const current=()=>{
         const fresh=currentPapers().find(item=>item.id===source.paper.id);
-        return !!fresh&&readingEvidenceCore.readingSourceMatches(source.fragment,fresh.document)
+        return !!fresh&&source.fragments.every(part=>readingEvidenceCore.readingSourceMatches(part,fresh.document))
           &&(!original||readingEvidenceCore.pdfOriginalAtCapture(fresh)?.sha256===original.sha256);
       };
       const mayReadOriginal=current();
@@ -701,12 +578,12 @@ function GuidedResults({store,projectId,paper,active,onNavigate,planReady,curren
         ];
         if(original)parts.push('PDF '+label(original.filename)+' · SHA-256 '+original.sha256);
         if(execution.outputRequirements?.text)parts.push('## 本次使用的流程输出要求',literal(execution.outputRequirements.text));
-        parts.push(literal(source.fragment.quote),'## 已保存答复',literal(record.text));
+        parts.push(literal(source.submitted),'## 已保存答复',literal(record.text));
         if(execution.reply.finish==='max-tokens')parts.push('此答复达到输出上限，保存的是部分结果。');
         if(review)parts.push('## 人工复核',({approved:'通过',returned:'退回',revoked:'撤销'})[review.decision],literal(review.reason));
         downloadReadingData(parts.join('\n\n')+'\n','PRISM-研究结果-'+execution.input.requestId+'.md','text/markdown;charset=utf-8');
       };
-      setInspection({paper:source.paper,fragment:source.fragment,request:{current:mayReadOriginal,description,verify,download}});
+      setInspection({paper:source.paper,fragment:source.fragment,request:{current:mayReadOriginal,description,verify,download,parts:source.fragments}});
     }catch{setSourceError('输入出处暂时无法核对。请重新打开结果，或查看保存的请求回执。');}
   }
   let content;
@@ -723,38 +600,9 @@ function GuidedResults({store,projectId,paper,active,onNavigate,planReady,curren
   }else{
     content=h(React.Fragment,null,
       summary.incomplete?h('p',{role:'status'},'有记录待核对，可在「更多结果工具」查看。'):null,
-      summary.results.map(({record,status,review})=>h('article',{key:record.id,className:'prism-record'},
-        h('h3',null,record.execution
-          ?({'dsh':'DeepSeek','codex':'Codex','zcode':'ZCode'}[record.execution.input.execution?.platform]
-            ?? (record.execution.input.execution ? '模型' : 'DeepSeek'))+' 步骤答复':'步骤答复'),
-        record.sourceLabel?h('p',{className:'prism-muted'},record.sourceLabel):null,
-        record.execution?.reply.finish==='max-tokens'?h('p',{role:'status'},record.execution.reply.route.maxTokens===512
-          ?'部分答复 · 512 token 上限截断':'部分答复 · 输出达到上限'):null,
-        h('p',{className:'prism-muted'},status==='current'?'当前步骤版本':'历史步骤版本',
-          review?' · 人工复核'+({approved:'通过',returned:'退回',revoked:'已撤销'})[review.decision]
-            +(/^(?:【开发验收(?:·[^】]+)?】|开发验收(?:复核)?：)/.test(review.reason)?'（开发验收）':''):' · 待核对'),
-        record.execution?.includeDocument?h('button',{type:'button','aria-haspopup':'dialog',
-          onClick:()=>inspectSource(record,review)},'核对输入出处'):null,
-        record.execution?guidedHelp('执行回执',h(React.Fragment,null,
-          h('p',null,executionTargetsCore.executionChoiceLabel(record.execution.input.execution),' · ',
-           record.execution.input.execution?.channel==='manual'?'外部答复由用户登记':
-            record.execution.input.execution?.channel==='automatic'?'外部自动执行回执':'宿主回执'),
-          h('p',null,'请求号 ',record.execution.input.requestId,
-           record.execution.reply.externalSessionId?' · 外部会话 '+record.execution.reply.externalSessionId:'',
-           record.execution.reply.externalTurnId?' · 外部执行 '+record.execution.reply.externalTurnId:''),
-          h('p',null,record.execution.reply.finish==='max-tokens'?'记录为不完整答复。':'已记录完整答复。'),
-          record.execution.outputRequirements?.version?h('details',null,
-            h('summary',null,'使用的流程输出要求 · 第 '+record.execution.outputRequirements.version+' 版'),
-            h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},record.execution.outputRequirements.text||'当前版本为空。')):null,
-          h('p',null,'原步骤 Prompt 指纹 ',record.execution.originalPromptSha256),
-          h('p',null,'实际发送文本指纹 ',record.execution.input.promptSha256),
-          h('p',null,'来源指纹 ',record.execution.input.sourceSha256),
-          !record.execution.includeDocument?h('p',null,'本次没有附论文正文。'):null,
-          record.execution.reply.usage?h('p',null,record.execution.reply.usage.totalTokens===undefined?'':'总计 '+record.execution.reply.usage.totalTokens+' tokens · ',
-           '未缓存输入 ',record.execution.reply.usage.inputTokens??'未回传',' · 缓存命中 ',record.execution.reply.usage.cacheReadTokens??'未回传',' · 缓存写入 ',record.execution.reply.usage.cacheWriteTokens??'未回传',' · 输出 ',record.execution.reply.usage.outputTokens??'未回传',' tokens'):null)):null,
-        h(ResearchContent,{text:record.text}))));
+      active?h(StudioResultDesk,{key:JSON.stringify([projectId,paper.id]),store,summary,paper,projectId,currentPapers,onInspect:inspectSource,onNotebook}):null);
   }
-  return h('section',{'data-testid':'guided-results'},h('h3',null,'本篇已保存结果'),content,
+  return h('section',{'data-testid':'guided-results'},content,
     sourceError?h('p',{role:'alert'},sourceError):null,
     active&&inspection?h(ReadingSourceDialog,{paper:inspection.paper,record:inspection.fragment,store,projectId,
       currentPapers,onDismiss:()=>setInspection(null),returnLabel:'返回已保存结果',request:inspection.request}):null);

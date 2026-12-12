@@ -1,4 +1,5 @@
 import {LIMITS,LEGACY_PDF_TEXT,PAGE_IMAGE_LIMITS,pdfExcerptLocation,validPdfText,checkPdfTextIndex} from './policy.mjs';
+import {validPageLayout} from './layout.mjs';
 export const SCHEMA='prism-pdf-intake/v1';
 export const EXECUTOR='derived PDF.js classic Worker / opaque sandbox';
 export const keys=(x,k)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('|')===k.split(',').sort().join('|');
@@ -11,6 +12,9 @@ export function validInspection(x){
  const version=x.version===undefined?'':x.version===2?',version':null;
  if(version===null)return false;
  const limits=version?LIMITS:LEGACY_PDF_TEXT;
+ // Browsing a page never asserts an excerpt location, even for an image-only page.
+ if(x.viewPage===true)return keys(x,'pdfSha256,textSha256,viewPage,page'+version)
+  &&Number.isInteger(x.page)&&x.page>=1&&x.page<=limits.maxPages;
  if(x.mapOnly===true)return keys(x,'pdfSha256,textSha256,mapOnly'+version);
  return keys(x,'pdfSha256,textSha256,start,end,page'+version)
   &&Number.isSafeInteger(x.start)&&Number.isSafeInteger(x.end)&&x.start>=0&&x.start<x.end&&x.end<=limits.maxChars
@@ -36,8 +40,15 @@ export function validFinal(x,c,inspection=null){
  try{
   if(!inspection||inspection.version===2)checkPdfTextIndex(r.text,{version:2,pages:r.pages,pagesRead:r.pagesRead,truncated:r.truncated,pageSpans:r.pageSpans});
   if(!inspection||inspection.mapOnly){pdfExcerptLocation(r,0,r.text.length);return true}
-  const {pages}=pdfExcerptLocation(r,inspection.start,inspection.end),image=r.pageImage;
-  return keys(image,'number,width,height,blob')&&pages.includes(image.number)&&image.number===(inspection.page??pages[0])
+  const image=r.pageImage;
+  if(inspection.viewPage){
+   if(!keys(image,'number,width,height,blob,layout')||inspection.page>r.pages||image.number!==inspection.page
+    ||image.layout!==null&&!validPageLayout(image.layout))return false;
+  }else{
+   const {pages}=pdfExcerptLocation(r,inspection.start,inspection.end);
+   if(!keys(image,'number,width,height,blob')||!pages.includes(image.number)||image.number!==(inspection.page??pages[0]))return false;
+  }
+  return true
    &&Number.isInteger(image.width)&&image.width>=1&&image.width<=PAGE_IMAGE_LIMITS.width
    &&Number.isInteger(image.height)&&image.height>=1&&image.height<=PAGE_IMAGE_LIMITS.height
    &&image.blob instanceof Blob&&image.blob.type==='image/png'&&image.blob.size>0&&image.blob.size<=PAGE_IMAGE_LIMITS.bytes;

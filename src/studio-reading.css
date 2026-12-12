@@ -1,0 +1,139 @@
+/* Reading and source inspection share one body of text. Scope even modal styles. */
+.prism-shell .studio-frame .prism-reader-header {
+  align-items:flex-start; gap:.5rem; margin-block-end:1.2rem; padding-block-end:1rem; border-block-end:var(--studio-border);
+}
+.prism-shell .studio-frame .prism-reader-header>div { flex:1 1 22rem; }
+.prism-shell .studio-frame .prism-reader-header .prism-muted { font-size:.8125rem; }
+.prism-shell .studio-frame .prism-reader-grid {
+  grid-template-columns:minmax(0,1.85fr) minmax(17rem,.95fr); gap:var(--studio-edge);
+}
+.prism-shell .studio-frame .prism-reading-evidence {
+  padding-inline-start:1.375rem; position:sticky; inset-block-start:.25rem; max-block-size:calc(100dvb - 10rem); overflow:auto;
+}
+.prism-shell .studio-frame .prism-reading-evidence h3 { margin:0 0 .6rem; display:flex; gap:.5rem; align-items:center; }
+.prism-shell .studio-frame .prism-reading-evidence p { margin:.5rem 0; }
+.prism-shell .studio-frame .prism-reader #prism-reader-content {
+  max-inline-size:77ch; margin-inline:auto; font-size:1rem; line-height:1.84; padding-block:1rem;
+}
+.prism-shell .studio-frame #prism-reader-content :is(p,li) { font-size:1rem; line-height:1.84; }
+.prism-shell .studio-frame #prism-reader-content [data-testid=reading-raw] {
+  font:inherit; white-space:pre-wrap; min-block-size:52dvb; padding:1rem;
+}
+.prism-shell .studio-frame .studio-reading-bar {
+  background:var(--prism-panel); position:sticky; inset-block-start:0; z-index:2; display:flex; flex-wrap:wrap;
+  align-items:center; justify-content:space-between; gap:.5rem; padding:.25rem 0 .625rem; border-block-end:var(--studio-border);
+}
+.prism-shell .studio-frame .studio-reading-bar [role=toolbar] { margin:0; padding:0; gap:.25rem; }
+.prism-shell .studio-frame :is(.studio-inline-tools,.studio-paginate,.studio-switch,.studio-actions) {
+  display:flex; flex-wrap:wrap; gap:.375rem; align-items:center; min-inline-size:0;
+}
+.prism-shell .studio-frame .studio-paginate { gap:.125rem; }
+.prism-shell .studio-frame .studio-paginate select { inline-size:auto; max-inline-size:9rem; min-block-size:var(--studio-hit); padding-block:.25rem; }
+.prism-shell .studio-frame .studio-paginate button { font-variant-numeric:tabular-nums; padding-inline:.375rem; }
+.prism-shell .studio-frame .studio-dialog.studio-original {
+  inline-size:min(96vi,94rem); block-size:min(94dvb,68rem); max-inline-size:98vi; max-block-size:96dvb; container:studio-original / inline-size;
+}
+.prism-shell .studio-dialog.studio-original .studio-dialog-body {
+  flex:1; padding:0; display:flex; flex-direction:column; overflow:hidden;
+}
+.prism-shell .studio-original-tasks {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.625rem;
+  padding:.5rem 1rem; border-block-end:var(--studio-border); background:var(--prism-panel);
+}
+.prism-shell .studio-original-main {
+  display:grid; grid-template-columns:minmax(0,1.18fr) minmax(25rem,1fr); min-block-size:0; flex:1;
+  grid-template-rows:minmax(0,1fr); color:var(--prism-ink);
+}
+.prism-shell .studio-original-main:is([data-pageonly],[data-single]) { grid-template-columns:minmax(0,1fr); }
+.prism-shell .studio-scan {
+  padding:1rem; overflow:auto; min-inline-size:0; min-block-size:0; background:var(--studio-frame);
+  overscroll-behavior:contain; text-align:center; border-inline-end:var(--studio-border);
+}
+.prism-shell .studio-frame .studio-scan:focus-visible { outline-offset:-2px; }
+.prism-shell .studio-original-sheet { margin-inline:auto; position:relative; box-shadow:0 1px 6px rgb(0 0 0 / .15); }
+.prism-shell .studio-frame .studio-original .studio-original-sheet img { display:block; inline-size:100%; block-size:auto; max-inline-size:none; }
+.prism-shell .studio-ruler {
+  position:absolute; inset-inline:2%; background:#fbcc5052; border:1px solid #b67c16; pointer-events:none;
+  border-inline-start-width:4px; mix-blend-mode:multiply; min-block-size:4px;
+}
+.prism-shell .studio-pdf-failed { margin-inline:auto; margin-block-start:1.5rem; max-inline-size:28rem; }
+.prism-shell .studio-original-side:not([hidden]) { display:flex; flex-direction:column; min-block-size:0; }
+.prism-shell .studio-frame .studio-switch { padding:.65rem .875rem; gap:.25rem; border-block-end:var(--studio-border); }
+.prism-shell .studio-frame .studio-switch button { padding-inline:.75rem; font-weight:550; }
+.prism-shell .studio-frame .studio-switch button[aria-pressed=true] { color:var(--studio-green); background:var(--prism-active); }
+.prism-shell .studio-original-scroll { min-block-size:0; overflow:auto; flex:1; padding:1rem 1.125rem; overscroll-behavior:contain; }
+.prism-shell .studio-frame .studio-original-scroll blockquote { padding:.5rem .8rem; margin:0 0 1rem; background:var(--studio-selected); border-inline-start:3px solid var(--prism-accent); max-block-size:8rem; overflow:auto; white-space:pre-wrap; }
+.prism-shell .studio-frame .studio-original-scroll .studio-muted { font-size:.8125rem; color:var(--prism-muted); margin:0 0 .7rem; }
+.prism-shell .studio-frame .studio-find-text :is(ol,li) { margin:0; padding:0; list-style:none; }
+.prism-shell .studio-frame .studio-find-text small { display:block; margin-block:.375rem; }
+.prism-shell .studio-frame .studio-find-text li button,.prism-shell .studio-frame .studio-nearby button {
+  display:grid; grid-template-columns:1fr; justify-items:start; text-align:start; inline-size:100%; font-size:.875rem;
+  line-height:1.58; padding:.625rem; border-block-end:var(--studio-border); white-space:normal; font-weight:400;
+}
+.prism-shell .studio-frame .studio-find-text li strong { color:var(--prism-accent); }
+.prism-shell .studio-frame .studio-nearby button[aria-pressed=true] { color:var(--studio-green); background:var(--studio-selected); }
+.prism-shell .studio-frame .studio-selected-line {
+  position:sticky; inset-block-start:-1rem; z-index:3; display:flex; align-items:center; justify-content:space-between; gap:.375rem;
+  padding:.3rem .625rem; background:var(--prism-active); border-radius:.4rem; font-size:.8125rem; color:var(--studio-green);
+}
+.prism-shell .studio-frame .studio-table-candidate h3 { font-size:.9375rem; margin:.8rem 0; }
+.prism-shell .studio-frame .studio-nearby h4 { margin:1rem 0 .25rem; }
+.prism-shell .studio-frame .studio-table-clip {
+  border:var(--studio-border); border-radius:.5rem; max-inline-size:100%; overflow:auto; overscroll-behavior-inline:contain;
+  scrollbar-width:thin; font-variant-numeric:tabular-nums; background:var(--prism-panel); max-block-size:51dvb;
+}
+.prism-shell .studio-frame .studio-table-clip table {
+  border-collapse:separate; border-spacing:0; margin:0; min-inline-size:100%; inline-size:max-content; color:inherit;
+  max-inline-size:none; background:transparent; font-size:.8125rem; table-layout:auto;
+}
+.prism-shell .studio-frame .studio-table-clip :is(th,td) {
+  padding:.34rem .5rem; white-space:normal; min-inline-size:3.25rem; max-inline-size:8rem; border:0;
+  border-block-end:var(--studio-border); text-align:start; vertical-align:middle; line-height:1.5;
+}
+.prism-shell .studio-frame .studio-table-clip th {
+  background:var(--studio-paper); font-weight:650; overflow-wrap:normal; position:sticky; inset-block-start:0; z-index:1;
+}
+.prism-shell .studio-frame .studio-table-clip tbody th {
+  min-inline-size:2.5rem; padding:.125rem; inset-block-start:auto; inset-inline-start:0; text-align:center;
+}
+.prism-shell .studio-frame .studio-table-clip thead th:first-child { inset-inline-start:0; z-index:2; }
+.prism-shell .studio-frame .studio-table-clip td { overflow-wrap:normal; }
+.prism-shell .studio-frame .studio-table-clip th button { min-inline-size:var(--studio-hit); padding:.125rem; color:var(--prism-accent); }
+.prism-shell .studio-frame .studio-table-clip tr[data-active] :is(th,td) { background:var(--prism-active); color:var(--studio-green); }
+.prism-shell .studio-frame .studio-table-clip td span[title] { color:var(--prism-muted); }
+.prism-shell .studio-frame .studio-select-text { display:grid; gap:.625rem; block-size:100%; grid-template-rows:auto 1fr; }
+.prism-shell .studio-frame .studio-select-text textarea { font:400 .9375rem/1.65 var(--studio-sans); padding:.75rem; min-block-size:11rem; }
+.prism-shell .studio-frame .studio-no-table { text-align:center; padding:1.5rem; color:var(--prism-muted); }
+.prism-shell .studio-original-status { display:grid; gap:.125rem; font-size:.8125rem; flex:1 1 12rem; }
+.prism-shell .studio-original-status small { color:var(--prism-muted); }
+@container studio-original (inline-size >= 76rem) {
+  .prism-shell .studio-frame .studio-table-clip table:not([data-wide]) { inline-size:100%; }
+  .prism-shell .studio-frame .studio-table-clip table:not([data-wide]) td { text-wrap:balance; }
+}
+@container studio-original (inline-size < 54rem) {
+  .prism-shell .studio-original-main:not([data-pageonly],[data-single]) {
+    grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,42%) minmax(0,1fr);
+  }
+  .prism-shell .studio-scan { padding:.5rem; border-inline-end:0; border-block-end:var(--studio-border); }
+  .prism-shell .studio-frame .studio-switch { gap:.125rem; padding:.375rem .625rem; }
+  .prism-shell .studio-frame .studio-switch button { font-size:.8125rem; padding-inline:.5rem; }
+  .prism-shell .studio-frame .studio-switch button svg { display:none; }
+  .prism-shell .studio-original-scroll { padding:.75rem; }
+  .prism-shell .studio-original-tasks { gap:.125rem; padding:.25rem .625rem; }
+  .prism-shell .studio-frame .studio-original .studio-dialog-foot,
+  .prism-shell .studio-frame .studio-original .studio-dialog-top { gap:.375rem; padding:.5rem .75rem; }
+  .prism-shell .studio-frame .studio-original .studio-dialog-foot .studio-actions { margin-inline-start:auto; }
+  .prism-shell .studio-frame .studio-original-status { font-size:.75rem; }
+  .prism-shell .studio-frame .studio-original .studio-paginate select { max-inline-size:7rem; font-size:.8125rem; }
+}
+@container (inline-size < 50rem) {
+  .prism-shell .studio-frame .prism-reader-grid { grid-template-columns:minmax(0,1fr); }
+  .prism-shell .studio-frame .prism-reading-evidence { position:static; border-inline-start:0; padding-inline-start:0; max-block-size:none; }
+  .prism-shell .studio-frame .prism-reader-header { margin-block-end:.5rem; padding-block-end:.625rem; }
+  .prism-shell .studio-frame .studio-reading-bar { position:static; }
+}
+@media (height < 36rem) {
+  .prism-shell .studio-frame .studio-original.studio-dialog .studio-dialog-body { overflow:auto; }
+  .prism-shell .studio-frame .studio-original .studio-original-main { flex:none; min-block-size:30rem; }
+  .prism-shell .studio-frame .prism-reading-evidence { position:static; max-block-size:none; }
+}

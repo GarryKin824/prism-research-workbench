@@ -14,6 +14,7 @@ import {deriveValidatedPortableBackupCoverage} from './portable-backup-coverage-
 // Keep the public v1 constant and two-field create call backward compatible.
 export const PORTABLE_PROJECT_BACKUP_SCHEMA = 'prism-portable-project-backup/v1';
 export const PORTABLE_PROJECT_BACKUP_V2_SCHEMA = 'prism-portable-project-backup/v2';
+export const PORTABLE_PROJECT_BACKUP_V7_SCHEMA = 'prism-portable-project-backup/v7';
 export const PORTABLE_PROJECT_BACKUP_V6_SCHEMA = 'prism-portable-project-backup/v6';
 export const PORTABLE_PROJECT_BACKUP_V5_SCHEMA = 'prism-portable-project-backup/v5';
 export const PORTABLE_PROJECT_BACKUP_V4_SCHEMA = 'prism-portable-project-backup/v4';
@@ -68,11 +69,17 @@ function validateFindingEvidence(raw) {
 
 function validateTerminal(raw){if(!(raw===null||typeof raw==='string'&&bytes(raw)<=800000))fail('PORTABLE_BACKUP_INVALID_TERMINAL_REVIEW');}
 
+function hasStudyData(entries) {
+  return Array.isArray(entries) && entries.some(entry=>Object.hasOwn(entry??{},'judgmentsRaw')
+    || typeof entry?.executionsRaw==='string' && JSON.parse(entry.executionsRaw)?.schema==='prism-workbench-model-executions/v2');
+}
 function parse(raw) {
   if (typeof raw !== 'string' || bytes(raw) > PORTABLE_PROJECT_BACKUP_LIMIT) fail('PORTABLE_BACKUP_TOO_LARGE');
   let parsed;
   try { parsed = JSON.parse(raw); } catch { fail('PORTABLE_BACKUP_INVALID_JSON'); }
-  const v6 = parsed?.schema === PORTABLE_PROJECT_BACKUP_V6_SCHEMA;
+  const v7 = parsed?.schema === PORTABLE_PROJECT_BACKUP_V7_SCHEMA;
+  const v6 = v7 || parsed?.schema === PORTABLE_PROJECT_BACKUP_V6_SCHEMA;
+  if (v6 && v7 !== hasStudyData(parsed.instanceResearchEntries)) fail('PORTABLE_BACKUP_INVALID_SCHEMA');
   const v5 = parsed?.schema === PORTABLE_PROJECT_BACKUP_V5_SCHEMA;
   const v4 = parsed?.schema === PORTABLE_PROJECT_BACKUP_V4_SCHEMA;
   const v2 = parsed?.schema === PORTABLE_PROJECT_BACKUP_V2_SCHEMA;
@@ -153,7 +160,8 @@ async function checked(raw, crypto) {
     presence: {...project.summary.presence, instanceResearchRepresented, terminalReviewRepresented,terminalReviewDecisionsRaw:terminalReviews!==null, manualReplyJournalRaw: journal !== null,
       humanAudit: !!annex, manualReviewDecisionsRaw: reviews !== null, manualHandoffLedgerRaw: ledger !== null,
       bibliographyNotesRepresented,bibliographyNotesRaw:bibliographyNotes!==null,findingEvidenceRepresented, findingEvidenceRaw: findingEvidence !== null},
-    counts: {...project.summary.counts, instanceExecutionReceipts:instanceResearch?.entries.reduce((n,e)=>n+(e.executions?.records.length??0),0)??null, instanceManualResultRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.results?.records.length??0),0)??null,instanceReviewDecisionRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.reviews?.records.length??0),0)??null,instanceFindingRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.findings?.records.length??0),0)??null, terminalReviewEvents:terminalReviews?.events.length??null, manualReplyJournalRecords: journal?.records.length ?? 0,
+    counts: {...project.summary.counts, ...(envelope.schema===PORTABLE_PROJECT_BACKUP_V7_SCHEMA?
+      {studyJudgments:instanceResearch.entries.reduce((n,e)=>n+(e.judgments?.versions.length??0),0)}:{}), instanceExecutionReceipts:instanceResearch?.entries.reduce((n,e)=>n+(e.executions?.records.length??0),0)??null, instanceManualResultRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.results?.records.length??0),0)??null,instanceReviewDecisionRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.reviews?.records.length??0),0)??null,instanceFindingRecords:instanceResearch?.entries.reduce((n,e)=>n+(e.findings?.records.length??0),0)??null, terminalReviewEvents:terminalReviews?.events.length??null, manualReplyJournalRecords: journal?.records.length ?? 0,
       manualReviewEvents: reviews?.events.length ?? 0, manualHandoffRecords: ledger?.records.length ?? 0,
       bibliographyNoteRecords:bibliographyNotes?.records.length??null,bibliographyNoteRevisions:bibliographyNotes?.records.reduce((n,r)=>n+r.revisions.length,0)??null,findingEvidenceRevisions: findingEvidence?.records.length ?? null},
     warnings,
@@ -205,7 +213,10 @@ export async function createPortableProjectBackup(input, crypto = globalThis.cry
   if (v3 || v4 || v5 || v6) { validateFindingEvidence(input.findingEvidenceRaw); body.findingEvidenceRaw = input.findingEvidenceRaw; }
   if(v4||v5||v6){if(!(input.bibliographyNotesRaw===null||typeof input.bibliographyNotesRaw==='string'&&bytes(input.bibliographyNotesRaw)<=2097152))fail('PORTABLE_BACKUP_INVALID_BIBLIOGRAPHY');body.bibliographyNotesRaw=input.bibliographyNotesRaw;}
   if(v5||v6){validateTerminal(input.terminalReviewDecisionsRaw);body.terminalReviewDecisionsRaw=input.terminalReviewDecisionsRaw;}
-  if(v6){body.instanceResearchEntries=JSON.parse(JSON.stringify(input.instanceResearchEntries));}
+  if(v6){
+    body.instanceResearchEntries=JSON.parse(JSON.stringify(input.instanceResearchEntries));
+    if(hasStudyData(body.instanceResearchEntries))body.schema=PORTABLE_PROJECT_BACKUP_V7_SCHEMA;
+  }
   if (bytes(JSON.stringify({...body, sha256: '0'.repeat(64)})) > PORTABLE_PROJECT_BACKUP_LIMIT) {
     fail('PORTABLE_BACKUP_TOO_LARGE');
   }

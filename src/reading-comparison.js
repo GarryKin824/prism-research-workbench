@@ -24,7 +24,7 @@ function ReadingPdfImage({ page, onError }) {
     width: page.width, height: page.height, onError });
 }
 
-function ReadingSourceDialog({ paper, record, store, projectId, currentPapers, onDismiss, returnLabel = '返回对照', request }) {
+function ReadingSourceDialog({ paper, record: initial, store, projectId, currentPapers, onDismiss, returnLabel = '返回对照', request }) {
   const [full, setFull] = React.useState(false);
   const [pdf, setPdf] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
@@ -36,6 +36,8 @@ function ReadingSourceDialog({ paper, record, store, projectId, currentPapers, o
   const pdfHost = React.useRef(null);
   const flight = React.useRef(null);
   const titleId = React.useId();
+  const [segment,setSegment]=React.useState(0);
+  const record=request?.parts?.[segment]??initial;
   const context = readingEvidenceCore.readingSourceContext(record, paper.document, full);
   let reference, referenceError = '';
   try { reference = readingEvidenceCore.pdfReferenceForExcerpt(paper, record); }
@@ -58,7 +60,7 @@ function ReadingSourceDialog({ paper, record, store, projectId, currentPapers, o
     if (!pane) return;
     pane.scrollTop += match.current.getBoundingClientRect().top
       - pane.getBoundingClientRect().top - pane.clientHeight / 4;
-  }, [full, !!pdf]);
+  }, [full, !!pdf, segment]);
 
   async function readPdfPage(page = null) {
     if (!canOpenPdf || flight.current) return;
@@ -112,6 +114,12 @@ function ReadingSourceDialog({ paper, record, store, projectId, currentPapers, o
     h('p', null, h('strong', null, paper.title)),
     h('p', { className: 'prism-muted' }, readingSourceLabel(record)),
     request ? h('p', null, request.description) : null,
+    request?.parts?.length>1?h('label',null,'本次附上的原文',
+      h('select',{value:segment,disabled:busy,onChange:e=>{cancelPdf();setPdf(null);setPdfError('');setSegment(Number(e.target.value))}},
+        request.parts.map((part,i)=>{
+          const pages=studioCore.sourcePages(part.source,paper.document.pdfText);
+          return h('option',{key:i,value:i},'片段 '+(i+1)+(pages.length?' · 第 '+studioCore.pageListLabel(pages)+' 页':''));
+        }))):null,
     guidedHelp('来源标识', h('dl', { className: 'prism-source-identifiers' },
       h('dt', null, '论文 ID'), h('dd', null, paper.id),
       h('dt', null, request ? '请求号' : '摘录 ID'), h('dd', null, record.id),
