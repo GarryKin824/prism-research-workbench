@@ -43,9 +43,27 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
     return ordered(values);
   }
 
-  async function capture() {
+  async function measure() {
+    const [annotations, inventory] = await Promise.all([annotationRows(), readVault(true)]);
+    return { annotations, originalFiles: inventory.records, totalBytes: inventory.totalBytes, count: inventory.records.length };
+  }
+
+  async function readOriginal(row) {
+    const vault = createPdfOriginalVaultController({ namespace, timeoutMs: 30000 });
+    try {
+      const result = await vault.exportOriginal(row.id, { allowCreate: false });
+      if (!result.ok || row.sha256 !== result.sha256 || row.name !== result.name || row.size !== result.size) throw Error('RECOVERY_PDF_READ');
+      return result.blob;
+    } finally { vault.close(); }
+  }
+
+  async function capture({ split = false } = {}) {
     migrateDrafts();
     const [rows, inventory] = await Promise.all([annotationRows(), readVault(true)]);
+    if (split) return {
+      version: 4, annotations: rows, originalFiles: inventory.records, pdfKey: JSON.stringify(inventory.records),
+      totalBytes: inventory.totalBytes, count: inventory.records.length,
+    };
     if (inventory.totalBytes > recoveryPdfLimit) throw Error('RECOVERY_PDF_LIMIT');
     const pdfKey = JSON.stringify(inventory.records);
     if (pdfCache.key !== pdfKey) {
@@ -61,7 +79,7 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
       const [freshRows, freshPdf] = await Promise.all([annotationRows(), readVault(true)]);
       if (JSON.stringify(freshRows) !== JSON.stringify(rows) || JSON.stringify(freshPdf.records) !== pdfKey) throw Error('RECOVERY_CHANGED');
     }
-    return { version:3, annotations: rows, pdfBundle: pdfCache.packet, pdfKey };
+    return { version:3, annotations: rows, pdfBundle: pdfCache.packet, pdfKey, totalBytes: inventory.totalBytes, count: inventory.records.length };
   }
 
   async function occupied() {
@@ -69,7 +87,7 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
     return rows.length > 0 || originals.records.length > 0;
   }
 
-  async function install(snapshot, guard, commitStorage) {
+  async function install(snapshot, guard, commitStorage, loadOriginal) {
     const rows = snapshot.originals ? snapshot.originals.summary.files.map(row => {
       const result = extractPdfOriginalBundle(snapshot.originals.inspection, row.id);
       if (!result.ok) throw Error('RECOVERY_PDF');
@@ -78,6 +96,15 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
     const vault = createPdfOriginalVaultController({ namespace, timeoutMs: 20000 });
     let pdfApplied = false, annotationsApplied = false;
     try {
+      for (const file of snapshot.originalFiles ?? []) {
+        guard();
+        if (!loadOriginal) throw Error('RECOVERY_MATERIALS_UNAVAILABLE');
+        const blob = await loadOriginal(file);
+        if (blob.size !== file.size || blob.type !== 'application/pdf') throw Error('RECOVERY_PDF_READ');
+        rows.push({ ...file, blob });
+      }
+      // restoreOriginals verifies every digest and PDF header before opening
+      // the write transaction. No storage writes occur on a partial download.
       guard();
       await vault.restoreOriginals(rows, { guard });
       pdfApplied = rows.length > 0;
@@ -97,5 +124,5 @@ export function createWorkspaceMaterials({ storage, namespace, annotations, vola
     } finally { vault.close(); }
   }
 
-  return { occupied, capture, install };
+  return { occupied, capture, install, readOriginal, measure };
 }

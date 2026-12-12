@@ -69,11 +69,14 @@ function StudioFinder({papers,choices,onDismiss,onChoose}) {
 function StudioStorageIndicator({recovery,open}) {
   const state=React.useSyncExternalStore(recovery.subscribe,recovery.getSnapshot,recovery.getSnapshot);
   const paired=state.paired&&state.current;
+  const full=state.capacity && (state.capacity.pdfBytes>=.85*state.capacity.maxTotal ||
+    state.capacity.count>=.85*state.capacity.maxFiles||state.capacity.textBytes>=.85*state.capacity.maxText);
   const label=state.phase==='error'?'副本未更新':state.phase==='saving'?'正在保存副本':state.empty&&state.current?'可恢复本机副本':
-    state.paused?'副本已暂停':paired?'本机副本 · '+new Date(state.current.savedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):
+    state.phase==='restoring'?'核对副本中':state.paused?'副本已暂停':full?'副本容量预警':paired?'本机副本 · '+new Date(state.current.savedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):
     state.phase==='checking'?'检查副本中':'本机副本未启用';
-  return studioAction(state.phase==='error'?prismUi.CircleAlert:prismUi.HardDrive,label,open,
-    {className:'studio-status-action',variant:'ghost','data-warn':state.phase==='error',title:'查看本机副本和恢复选项'});
+  return studioAction(state.phase==='error'?prismUi.CircleAlert:prismUi.HardDrive,h('span',null,label),open,
+    {className:'studio-status-action',variant:'ghost','aria-label':label,'data-urgent':state.empty&&!!state.current,
+       'data-warn':state.phase==='error'||!!full,title:'查看本机副本和恢复选项'});
 }
 function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,modelStatus,area,destination,onNavigate,
   onShortcut,onArchive,onRestore,onProject,canRead,canSelectPaper,scopeStatus,children,position}) {
@@ -100,11 +103,8 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
     if(onShortcut(key)!==false)closeDrawer();
   }
   function openStorage(){
-    closeDrawer();
-    const control=frame.current.closest('.prism-shell')?.querySelector('details.prism-recovery');
-    if(!control)return onArchive();
-    control.open=true;
-    requestAnimationFrame(()=>{control.querySelector('summary')?.focus();control.scrollIntoView({block:'start'})});
+    if(!store.workspaceRecovery)return onArchive();
+    closeDrawer();setModal('local');
   }
   function openModal(id){closeDrawer();setModal(id)}
   React.useLayoutEffect(()=>{
@@ -198,13 +198,17 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
         h('span',{className:'studio-connection',role:'status','data-ready':modelStatus==='ready','data-testid':'workspace-model-status'},
           connection[modelStatus]||'模型状态待核对'))),
     h('div',{className:'prism-main-surface'},children),
+    store.workspaceRecovery?h(WorkspaceRecovery,{...store.workspaceOptions,store,recovery:store.workspaceRecovery,
+      dialog:true,visible:modal==='local',onDismiss:()=>setModal('')}):null,
     modal==='find'?h(StudioFinder,{papers,choices:commands,onDismiss:()=>setModal(''),onChoose:([key,,,id])=>{
       setModal('');
       if(key==='paper') {if(canSelectPaper&&onSelect(id)!==false)shortcut('library')}
       else shortcut(key);
     }}):null,
     modal==='guide'?h(StudioGuide,{onDismiss:()=>setModal(''),move:key=>{setModal('');shortcut(key)}}):null,
-    modal==='storage'?h(StudioStorageDialog,{store,onDismiss:()=>setModal(''),onRestore,onArchive,openStorage}):null);
+    modal==='volumes'?h(StudioOriginalVolumes,{key:project?.id||'',store,papers,project,onDismiss:()=>setModal('')}):null,
+    modal==='storage'?h(StudioStorageDialog,{store,onDismiss:()=>setModal(''),onRestore,onArchive,openStorage,
+      openVolumes:()=>setModal('volumes')}):null);
 }
 
 function StudioGuide({onDismiss,move}) {
@@ -218,11 +222,12 @@ function StudioGuide({onDismiss,move}) {
       studioIconButton(prismUi.ArrowRight,'前往'+title,()=>move(key))))),
     h('p',{className:'prism-muted'},'在工作台内按 Ctrl + K 查找论文。原文、草稿和记录按浏览器与本机档案保存，换设备前请先备份。'));
 }
-function StudioStorageDialog({onDismiss,store,onRestore,onArchive,openStorage}) {
+function StudioStorageDialog({onDismiss,store,onRestore,onArchive,openStorage,openVolumes}) {
   const go=fn=>{onDismiss();requestAnimationFrame(fn)};
   const list=[
     ...(store.workspaceRecovery?[[prismUi.HardDrive,'本机副本','查看上次保存、容量及恢复选项。仅限同一档案。',openStorage]]:[]),
     [prismUi.FileArchive,'项目便携备份','下载和查阅项目历史、判断、请求及回执。原件和草稿需另存。',onArchive],
+    [prismUi.FileText,'PDF 原件分卷','按论文范围另存 PDF 原件和校验清单。每卷独立可读。',openVolumes],
     [prismUi.Database,'基础档案备份与恢复','在独立副本中打开基础论文与旧版流程。',onRestore],
   ];
   return h(StudioDialog,{name:'备份与恢复',onDismiss},

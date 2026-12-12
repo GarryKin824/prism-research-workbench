@@ -351,6 +351,14 @@
 }
 .prism-shell .prism-recovery-content { max-width:72ch; padding-block:.35rem; }
 .prism-shell .prism-recovery-content > p { margin:.25rem 0; }
+.prism-shell .studio-frame .studio-recovery-dialog .prism-recovery-content { display:grid; gap:.625rem; max-inline-size:none; }
+.prism-shell .studio-frame .studio-recovery-dialog .prism-recovery-content h3 { margin:0; font-size:.9375rem; }
+.prism-shell .studio-frame .studio-recovery-dialog .prism-recovery-actions { margin-block-start:.5rem; }
+.prism-shell .studio-frame .studio-capacity { display:grid; gap:.75rem; border-block:var(--studio-border); padding-block:1rem; }
+.prism-shell .studio-frame .studio-capacity label { display:flex; flex-wrap:wrap; gap:.25rem .75rem; justify-content:space-between; font-size:.8125rem; }
+.prism-shell .studio-frame .studio-capacity label span:last-of-type { font-variant-numeric:tabular-nums; }
+.prism-shell .studio-frame .studio-capacity meter { inline-size:100%; block-size:.75rem; }
+.prism-shell .studio-frame .studio-capacity [data-near=true] { color:var(--prism-warn); }
 .prism-shell .prism-recovery-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 @container prism-content (max-width:52rem) {
   .prism-shell .studio-frame .studio-pdf-start { grid-template-columns:minmax(0,1.3fr) minmax(16rem,1fr); gap:.875rem; }
@@ -391,7 +399,11 @@
   .prism-shell .studio-frame .studio-top .studio-paper-switch { max-inline-size:100%; order:3; flex:1 1 100%; }
   .prism-shell .studio-top .studio-breadcrumb li:not([aria-current]) { display:none; }
   .prism-shell .studio-top .prism-context { font-size:.875rem; }
-  .prism-shell .studio-top .studio-top-meta:has(.studio-status-action) { margin-inline-start:0; flex-wrap:wrap; justify-content:space-between; }
+  .prism-shell .studio-top .studio-top-meta:has(.studio-status-action) { margin-inline-start:auto; flex-wrap:wrap; }
+  .prism-shell .studio-top .studio-top-meta .studio-status-action:not([data-warn=true],[data-urgent=true]) { min-inline-size:var(--studio-hit); }
+  .prism-shell .studio-top .studio-top-meta .studio-status-action:not([data-warn=true],[data-urgent=true]) span { display:none; }
+  .prism-shell .studio-top .studio-breadcrumb { flex-basis:auto; }
+  .prism-shell .studio-frame .studio-top .studio-top-meta:has(.studio-status-action) { gap:.0625rem; }
 }
 @media (hover:hover) {
   .prism-shell .studio-frame :is(button[data-slot=button],.prism-button,.prism-stage-tabs button,.studio-source-list .studio-source):hover:not(:disabled,[aria-disabled=true],[data-disabled=true]) { background:var(--prism-hover); }

@@ -280,7 +280,7 @@ const pdfPanel=await readFile(new URL('src/pdf-intake-panel.js',root),'utf8');
 const workspaceContext=await readFile(new URL('src/workspace-context.js',root),'utf8');
 const studyBuild=await build({entryPoints:[fileURLToPath(new URL('src/study-core.mjs',root))],
   bundle:true,platform:'browser',format:'iife',globalName:'studioCore',target:'es2022',write:false});
-const studyPanels=['studio-shell','studio-library','studio-request','studio-reading','studio-results','studio-judgment','studio-notebook','studio-archive'];
+const studyPanels=['studio-shell','studio-library','studio-request','studio-reading','studio-results','studio-judgment','studio-notebook','studio-archive','studio-volumes'];
 const studyPanel=[studyBuild.outputFiles[0].text,...await Promise.all(
   studyPanels.map(name=>readFile(new URL('src/'+name+'.js',root),'utf8')))].join('\n');
 const workspaceGuided=await readFile(new URL('src/workspace-guided.js',root),'utf8');

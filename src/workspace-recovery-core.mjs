@@ -1,3 +1,4 @@
+import { PDF_ORIGINAL_VAULT_LIMITS, validVaultName, validVaultSize } from './pdf-original-vault-core.mjs';
 import { inspectPdfOriginalBundle, PDF_ORIGINAL_BUNDLE_LIMITS } from './pdf-original-bundle-core.mjs';
 import { readingKey, readReadingLedger, readReadingDraft, pdfOriginalAtCapture } from './reading-evidence.mjs';
 import { argumentKey, readArgumentLedger, parseArgumentDraft } from './research-argument.mjs';
@@ -7,6 +8,10 @@ import { outputRequirementsPresetKey, parseOutputRequirementsPresets } from './f
 export const recoveryStatusPath = '/api/prism-workspace-recovery/status';
 export const recoveryDataPath = '/api/prism-workspace-recovery/snapshot';
 export const recoveryTextLimit = 12 * 1024 * 1024;
+export const recoveryVolume = Object.freeze({
+  maxFile: PDF_ORIGINAL_VAULT_LIMITS.maxFileBytes, maxFiles: PDF_ORIGINAL_VAULT_LIMITS.maxFiles,
+  maxTotal: PDF_ORIGINAL_VAULT_LIMITS.maxTotalBytes, maxText: recoveryTextLimit,
+});
 export const recoveryPdfLimit = PDF_ORIGINAL_BUNDLE_LIMITS.maxTotalBytes;
 export const recoveryLimit = 70 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -86,8 +91,33 @@ export function recoveryEntries(storage, namespace) {
 }
 
 export function recoveryBody(namespace, entries, extras) {
+  if (extras?.version === 4) return JSON.stringify({
+    schema: 'prism-workspace-recovery/v4', namespace, entries, annotations: extras.annotations, originalFiles: extras.originalFiles,
+  });
   return extras === undefined ? JSON.stringify({ schema: 'prism-workspace-recovery/v1', namespace, entries })
     : JSON.stringify({ schema: extras.version===3 ? 'prism-workspace-recovery/v3' : 'prism-workspace-recovery/v2', namespace, entries, annotations: extras.annotations, pdfBundle: extras.pdfBundle });
+}
+
+// File names are labels. Only verified, sorted content hashes can address
+// immutable original bytes. This list alone never proves that bytes exist.
+function verifyManifest(files) {
+  if (!Array.isArray(files) || files.length > recoveryVolume.maxFiles) throw Error('RECOVERY_INVENTORY');
+  let last = '', size = 0;
+  for (const file of files) {
+    if (!exact(file, 'id', 'sha256', 'size', 'name') || !recoveryFingerprint(file.id) || file.id !== file.sha256
+        || file.id <= last || !validVaultSize(file.size) || !validVaultName(file.name)) throw Error('RECOVERY_INVENTORY');
+    last = file.id;
+    size += file.size;
+  }
+  if (size > recoveryVolume.maxTotal) throw Error('RECOVERY_VOLUME_LIMIT');
+  return size;
+}
+
+export function recoveryCapacity(entries, materials, split) {
+  const textBytes = [entries, materials?.annotations || []].reduce((sum, rows) =>
+    rows.reduce((n, [key, value]) => n + encoder.encode(key).length + encoder.encode(value).length, sum), 0);
+  return { textBytes, pdfBytes: materials?.totalBytes ?? 0, count: materials?.count ?? 0, ...recoveryVolume,
+    maxTotal: split ? recoveryVolume.maxTotal : recoveryPdfLimit, split };
 }
 
 export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto) {
@@ -95,8 +125,8 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   const bytes = encoder.encode(raw);
   if (!namespacePattern.test(namespace) || bytes.length > recoveryLimit) throw Error('RECOVERY_SIZE');
   const body = JSON.parse(raw);
-  const version = body?.schema === 'prism-workspace-recovery/v3' ? 3 : body?.schema === 'prism-workspace-recovery/v2' ? 2 : body?.schema === 'prism-workspace-recovery/v1' ? 1 : 0;
-  if (!version || !(version >= 2 ? exact(body, 'schema', 'namespace', 'entries', 'annotations', 'pdfBundle')
+  const version = body?.schema === 'prism-workspace-recovery/v4' ? 4 : body?.schema === 'prism-workspace-recovery/v3' ? 3 : body?.schema === 'prism-workspace-recovery/v2' ? 2 : body?.schema === 'prism-workspace-recovery/v1' ? 1 : 0;
+  if (!version || !(version >= 2 ? exact(body, 'schema', 'namespace', 'entries', 'annotations', version === 4 ? 'originalFiles' : 'pdfBundle')
     : exact(body, 'schema', 'namespace', 'entries'))
     || body.namespace !== namespace || !Array.isArray(body.entries) || body.entries.length > 4000
     || body.entries[0]?.[0] !== namespace) throw Error('RECOVERY_SCOPE');
@@ -153,14 +183,19 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   }
   if ((version === 1 ? bytes.length : textBytes) > recoveryTextLimit) throw Error('RECOVERY_TEXT_SIZE');
   let originals = null;
-  if (version >= 2 && body.pdfBundle !== null) {
+  const originalFiles = version === 4 ? body.originalFiles : null;
+  if (version === 4) {
+    summary.textBytes = textBytes;
+    summary.pdfBytes = verifyManifest(originalFiles);
+    summary.originals = originalFiles.length;
+  } else if (version >= 2 && body.pdfBundle !== null) {
     if (typeof body.pdfBundle !== 'string') throw Error('RECOVERY_PDF');
     originals = await inspectPdfOriginalBundle(body.pdfBundle, { crypto });
     if (!originals.ok || originals.summary.namespace !== namespace) throw Error('RECOVERY_PDF');
     summary.originals = originals.summary.fileCount;
     summary.pdfBytes = originals.summary.totalBytes;
   }
-  const available = new Set(originals?.summary.files.map(file => file.sha256) ?? []);
+  const available = new Set((originalFiles ?? originals?.summary.files ?? []).map(file => file.sha256));
   const declared = new Set();
   for (const paper of papers) {
     const fingerprint = pdfOriginalAtCapture(paper)?.sha256;
@@ -169,7 +204,7 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   summary.missingOriginals = [...declared].filter(fingerprint => !available.has(fingerprint)).length;
   const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
     byte => byte.toString(16).padStart(2, '0')).join('');
-  return { entries: body.entries, annotations, originals, summary, fingerprint };
+  return { entries: body.entries, annotations, originals, originalFiles, summary, fingerprint };
 }
 
 export function emptyRecoveryDestination(storage, namespace) {

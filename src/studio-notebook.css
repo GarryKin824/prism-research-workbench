@@ -197,3 +197,9 @@
   color:var(--prism-ink); background:var(--prism-panel); border:var(--studio-border); border-radius:.375rem;
   padding:.375rem .625rem; cursor:pointer; font:inherit; margin-inline-end:.625rem;
 }
+
+.prism-shell .studio-frame .studio-volume-row {
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.5rem;
+  padding-block:.75rem; border-block-start:var(--studio-border);
+}
+.prism-shell .studio-frame .studio-volume-row details { flex:1 1 14rem; }
