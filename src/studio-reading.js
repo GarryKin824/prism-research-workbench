@@ -187,3 +187,94 @@ function StudioOriginal({store,paper,currentPapers,firstPage,onDismiss,onCapture
               studioAction(prismUi.TextCursorInput,'核对提取文字',showText)):null):null))),
     h('div',{ref:host,hidden:true}));
 }
+
+// This view is a projection of the saved PDF extraction. It contains no
+// synthetic text nodes, so a selection can use its own offsets, even if the
+// same sentence occurs elsewhere on a page.
+function StudioTypeset({text,first,offset,title,ranges,destination,onCapture,disabled,stale}) {
+  const article=React.useRef(null),bar=React.useRef(null);
+  const [picked,pick]=React.useState(null);
+  const body=React.useMemo(()=>{
+    const blocks=studioCore.readingBlocks(text,{firstPage:first,title});
+    const marks=studioCore.readingMarks(ranges,offset,offset+text.length);
+    const cursor=destination?.start-offset;
+    const stop=destination?.end-offset;
+    let current=0;
+    return blocks.map(({type,start,end})=>{
+      const content=[];
+      while(current<marks.length&&marks[current].end<=start)current++;
+      const points=new Set([start,end]);
+      for(let i=current;i<marks.length&&marks[i].start<end;i++){
+        points.add(Math.max(start,marks[i].start));points.add(Math.min(end,marks[i].end));
+      }
+      if(cursor<end&&stop>start){points.add(Math.max(start,cursor));points.add(Math.min(end,stop))}
+      const cuts=[...points].sort((a,b)=>a-b);
+      let k=current;
+      for(let j=0;j<cuts.length-1;j++){
+        const position=cuts[j],value=text.slice(position,cuts[j+1]);
+        while(k<marks.length&&marks[k].end<=position)k++;
+        const hit=cursor<=position&&stop>position;
+        // Collapse the visual gap after a line-end hyphen only. Keep the
+        // hyphen and newline as separate, selectable source characters.
+        const parts=type==='values'||type==='exact'?null:value.split(/(?<=[a-zA-Z]-)(\r?\n)(?=[a-z])/u);
+        const display=parts?.length>1?parts.map((piece,i)=>i%2?h('span',{key:i,className:'studio-break'},piece):piece):value;
+        content.push(hit||marks[k]?.start<=position?h('mark',{key:position,'data-located':hit||undefined,
+          tabIndex:hit&&position===Math.max(0,cursor)?-1:undefined},display):h(React.Fragment,{key:position},display));
+      }
+      const tag=type==='section'||type==='title'?'h3':type==='space'?'div':'p';
+      return h(tag,{key:start,'data-kind':type},...content);
+    });
+  },[text,first,offset,title,ranges,destination]);
+  React.useLayoutEffect(()=>{
+    if(!destination)return;
+    const anchor=article.current.querySelector('mark[data-located]');
+    if(anchor){
+      anchor.focus({preventScroll:true});
+      anchor.scrollIntoView({block:'center',inline:'nearest'});
+    }
+  },[destination,offset]);
+  React.useEffect(()=>{
+    const root=article.current,doc=root.ownerDocument;
+    let frame=0;
+    function sync(){
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        if(!root.isConnected||bar.current?.contains(doc.activeElement))return;
+        const selection=studioCore.pdfReadingSelection(root,text,doc.getSelection(),offset);
+        pick(previous=>selection?.start===previous?.start&&selection?.end===previous?.end?previous:selection);
+      });
+    }
+    doc.addEventListener('selectionchange',sync);
+    return ()=>{cancelAnimationFrame(frame);doc.removeEventListener('selectionchange',sync)};
+  },[offset,text]);
+  const length=picked?picked.end-picked.start:0;
+  const long=length>readingEvidenceCore.READING_QUOTE_LIMIT;
+  return h('div',{className:'studio-typeset','data-testid':'reading-formatted'},
+    h('article',{ref:article,'aria-label':'排版正文','data-testid':'research-content-rendered'},body),
+    picked?h('div',{className:'studio-picked',ref:bar},
+      h('div',{role:'status'},
+        h('span',null,long?'请缩小到 6,000 字以内':disabled?'请先处理当前摘录草稿':'选中 '+length.toLocaleString()+' 字符'),
+        long||disabled?null:studioAction(prismUi.Highlighter,stale?'用选区重核':'摘录到草稿',()=>{
+          if(!onCapture(picked))return;
+          pick(null);article.current?.ownerDocument.getSelection()?.removeAllRanges();
+        },{className:'prism-primary',onMouseDown:e=>e.preventDefault(),'data-testid':'typeset-capture'}))):null);
+}
+function StudioReadingOptions({sections,page,preferences,onPreferences,select,onDismiss}) {
+  return h(StudioDialog,{name:'章节与阅读设置',onDismiss,className:'studio-reading-options'},
+    h('div',{className:'studio-reading-choices'},h('label',null,'正文字号',
+      h('select',{value:preferences.size,onChange:e=>onPreferences({...preferences,size:e.target.value})},
+        h('option',{value:'regular'},'标准'),h('option',{value:'large'},'加大'),h('option',{value:'extra'},'大号'))),
+      h('label',null,'正文字体',h('select',{value:preferences.font,onChange:e=>onPreferences({...preferences,font:e.target.value})},
+        h('option',{value:'sans'},'无衬线'),h('option',{value:'serif'},'衬线'))),
+      h('label',{className:'studio-show-mark'},h('input',{type:'checkbox',checked:preferences.mark,
+        onChange:e=>onPreferences({...preferences,mark:e.target.checked})}),'标出已保存摘录')),
+    h('p',{className:'prism-muted'},sections.length?'从提取正文识别的章节线索，按 PDF 文件内页排序。':'未识别到章节标题，可以按页码或关键词查找。'),
+    sections.length?h('ol',{className:'studio-reader-outline'},sections.map(s=>h('li',{key:s.start},
+      h('button',{type:'button',variant:'ghost','data-here':s.page===page,onClick:()=>select(s)},
+        h('span',null,s.text),h('small',null,'第 '+s.page+' 页'))))):null);
+}
+function studioReadingPreference(store) {
+  let value;
+  try{value=JSON.parse(localStorage.getItem(store.getStorageKey()+':reading-preference'))}catch{}
+  return {font:value?.font==='serif'?'serif':'sans',size:['large','extra'].includes(value?.size)?value.size:'regular',mark:value?.mark!==false};
+}

@@ -121,7 +121,25 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
   const source = paper.document;
   const pdfIndex=source?.pdfText;
   const [readingPage,choosePage]=React.useState(()=>studioReadingPage(store,paper));
-  const setReadingPage=n=>{choosePage(n);rememberReadingPage(store,paper,n)};
+  const [destination,locate]=React.useState(null),[outline,showOutline]=React.useState(false);
+  const [appearance,applyAppearance]=React.useState(()=>studioReadingPreference(store));
+  const sections=React.useMemo(()=>studioCore.pdfReadingSections(source),[source]);
+  const title=React.useMemo(()=>pdfIndex&&studioCore.suggestStudyCitation(source)?.fields?.title||paper.title,[paper.title,source]);
+  const toolbar=React.useRef(null);
+  const setReadingPage=(n,point=null,reset=false)=>{
+    locate(point);choosePage(n);rememberReadingPage(store,paper,n);
+    if(reset&&!point)requestAnimationFrame(()=>toolbar.current?.scrollIntoView({block:'start',inline:'nearest'}));
+  };
+  function findInPage(point) {
+    const pages=studioCore.sourcePages(point,pdfIndex);
+    setDisplay('formatted');showOutline(false);
+    setReadingPage(pages.length===1?pages[0]:0,{start:point.start,end:point.end});
+  }
+  function setAppearance(next) {
+    applyAppearance(next);
+    try{localStorage.setItem(store.getStorageKey()+':reading-preference',JSON.stringify(next))}
+    catch{setMessage({status:'阅读偏好只在此窗口生效。'})}
+  }
   const [original,setOriginal]=React.useState(null);
   const span=pdfIndex?.pageSpans.find(item=>item.page===readingPage);
   const paged=!!pdfIndex&&readingPage>0;
@@ -158,6 +176,10 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
   const draft = entry.draft;
   const stale = !!draft && !readingEvidenceCore.readingSourceMatches(draft, source);
   const canCreate = !busy && entry.damaged === undefined && !!source;
+  const sameText=record=>readingEvidenceCore.readingSourceMatches(record,source)&&(!record.source.pdfOriginal||
+    record.source.pdfOriginal.sha256===readingEvidenceCore.pdfOriginalAtCapture(paper)?.sha256);
+  const highlights=React.useMemo(()=>appearance.mark&&pdfIndex&&ledger?
+    ledger.excerpts.filter(sameText).map(item=>item.source):[],[ledger,appearance.mark,paper]);
   React.useLayoutEffect(() => {
     if (focusJudgment.current) {
       focusJudgment.current = false;
@@ -183,20 +205,31 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
     setEntry(writePaperDraft(key, draftMemory, next));
   }
 
-  function capture() {
-    if (!canCreate || !rawText.current || draft && !stale) return;
+  function captureSelection(selected) {
+    if (!canCreate || draft && !stale) return false;
     try {
-      const input = rawText.current;
-      const selected = readingEvidenceCore.readingTextSelection(source.text, textStart+input.selectionStart, textStart+input.selectionEnd);
       const next = readingEvidenceCore.makeReadingDraft(source, selected, globalThis.crypto.randomUUID(),
         undefined, readingEvidenceCore.pdfOriginalAtCapture(paper));
       cancelRestore();
       focusJudgment.current = true;
       changeDraft({ ...next, judgment: draft?.judgment ?? '' });
       setMessage(null);
+      return true;
     } catch (error) {
       setMessage({ error: readingMessages[error.message] ?? '暂时无法生成摘录。' });
-      rawText.current.focus();
+      rawText.current?.focus();
+      return false;
+    }
+  }
+  function capture() {
+    const input = rawText.current;
+    if(!input)return;
+    try {
+      const {start,end}=readingEvidenceCore.readingTextSelection(displayedText,input.selectionStart,input.selectionEnd);
+      captureSelection({start:textStart+start,end:textStart+end});
+    } catch (error) {
+      setMessage({error:readingMessages[error.message]??'请重新选择原文。'});
+      input.focus();
     }
   }
 
@@ -316,6 +349,8 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
         source ? h('div', { className: 'prism-muted' }, source.filename,
          pdfIndex?' · PDF 文件内页 '+pdfIndex.pagesRead+'/'+pdfIndex.pages+' 已检查，'+pdfIndex.pageSpans.length+' 页留有文字'+(pdfIndex.truncated?' · 提取已截断':''):'') : null),
       studioAction(prismUi.ArrowLeft,'返回论文库',onExit,{variant:'ghost'})),
+    outline?h(StudioReadingOptions,{sections,page:readingPage,preferences:appearance,onPreferences:setAppearance,
+      select:findInPage,onDismiss:()=>showOutline(false)}):null,
     original?h(StudioOriginal,{store,paper,currentPapers,firstPage:original.page,initialView:original.mode,
       returnLabel:'返回阅读',onRemember:setReadingPage,onDismiss:()=>setOriginal(null),
       captureLabel:stale?'用选区重核':'摘录到草稿',onCapture:canCreate&&(!draft||stale)?next=>{
@@ -324,27 +359,28 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
       }:null}):null,
     h('div', { className: 'prism-reader-grid' },
       h('div', { className: 'prism-reading-text' },
-        h('div',{className:'studio-reading-bar'},
+        h('div',{className:'studio-reading-bar',ref:toolbar},
         h(PrismButtonToolbar, { label: '正文阅读工具', controls: 'prism-reader-content',
           actions: [
             ...[['formatted', '排版'], ['raw', '原文']].map(([id, label]) => ({
-              label, disabled: !source, pressed: display === id, onClick: () => setDisplay(id),
+              label, disabled: !source, pressed: display === id, onClick: () => {locate(null);setDisplay(id)},
             })),
             ...(display === 'raw' ? [{ label: stale ? '用选区重核' : '摘录选区', id: 'reading-capture',
               disabled: !canCreate || !!draft && !stale, onClick: capture }] : []),
           ],
         }),
         pdfIndex?h('div',{className:'studio-paginate'},
-          studioIconButton(prismUi.ChevronLeft,'上一页',()=>setReadingPage(readingPage-1),{disabled:readingPage<=1}),
-          h('select',{id:pagePickerId,'aria-label':'PDF 文件内页',value:readingPage,onChange:e=>setReadingPage(Number(e.target.value))},
+          studioIconButton(prismUi.ChevronLeft,'上一页',()=>setReadingPage(readingPage-1,null,true),{disabled:readingPage<=1}),
+          h('select',{id:pagePickerId,'aria-label':'PDF 文件内页',value:readingPage,onChange:e=>setReadingPage(Number(e.target.value),null,true)},
             h('option',{value:0},'全部已提取正文'),Array.from({length:pdfIndex.pages},(_,i)=>h('option',{key:i+1,value:i+1},'第 '+(i+1)+' / '+pdfIndex.pages+' 页'))),
-          studioIconButton(prismUi.ChevronRight,'下一页',()=>setReadingPage(readingPage+1),{disabled:readingPage>=pdfIndex.pages})):null,
+          studioIconButton(prismUi.ChevronRight,'下一页',()=>setReadingPage(readingPage+1,null,true),{disabled:readingPage>=pdfIndex.pages})):null,
         pdfIndex?h('div',{className:'studio-inline-tools'},
+          studioIconButton(prismUi.ListOrdered,'章节与阅读设置',()=>showOutline(true),{'aria-haspopup':'dialog'}),
           studioIconButton(prismUi.Search,'查找全文',()=>setOriginal({page:readingPage||1,mode:'search'})),
           studioAction(prismUi.FileSearch,'PDF 原页',()=>setOriginal({page:readingPage||1,mode:'tables'}),
             {'aria-haspopup':'dialog','data-testid':'view-original'})):null),
         displayedText?.includes('\ufffd')?h('p',{className:'studio-warning'},'这里有无法识别的字符。公式和数值请核对原页。'):null,
-        h('div', { id: 'prism-reader-content' },
+        h('div', { id: 'prism-reader-content','data-size':appearance.size,'data-font':appearance.font },
         !source ? h('p', { className: 'prism-muted' }, '此档案还没有正文。可在论文工具中挂接正文。')
           : paged&&!span?h('p',{role:'status'},readingPage>pdfIndex.pagesRead?'此页未提取，正文达到保存上限。':'此页没有保留可提取文字。未做 OCR。')
           : display === 'raw' ? h(React.Fragment, null,
@@ -353,6 +389,8 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
               ref: rawText, 'aria-label': '论文原文', 'aria-describedby': 'prism-reader-hint',
               readOnly: true, value: displayedText, rows: 16, spellCheck: false, 'data-testid': 'reading-raw',
             }))
+            : pdfIndex?h(StudioTypeset,{key:readingPage,text:displayedText,title,first:readingPage===1,offset:textStart,
+              ranges:highlights,destination,onCapture:captureSelection,disabled:!canCreate||!!draft&&!stale,stale})
             : h(ResearchContent, { text: displayedText, showRawToggle: false, 'data-testid': 'reading-formatted' }))),
       h('section', { className: 'prism-reading-evidence', 'aria-label': '摘录与判断' },
         h('h3', null, '摘录与判断'),
@@ -373,7 +411,7 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
           h('div', { className: 'prism-actions' },
             h('button', { type: 'submit', className: 'prism-primary', disabled: busy || stale || !ledger || !!readError }, busy ? '保存中…' : '保存摘录'),
             guidedButton('导出草稿', () => download(readingEvidenceCore.exportReadingDraft(scope, draft), 'PRISM-reading-draft.json'), { disabled: busy }))) : null,
-        !draft && entry.damaged === undefined && source ? h('p', { className: 'prism-muted' }, '切到原文并选中文段，开始摘录。') : null,
+        !draft && entry.damaged === undefined && source ? h('p', { className: 'prism-muted' }, pdfIndex?'在正文中选中一段文字，即可摘录。':'切到原文并选中文段，开始摘录。') : null,
         !draft && entry.damaged === undefined ? guidedHelp('恢复摘录草稿',
           h('div', { className: 'prism-form' },
             h('label', null, '选择草稿 JSON', h('input', { type: 'file', accept: '.json,application/json', onChange: chooseBackup })),
@@ -403,6 +441,7 @@ function PaperReader({ store, projectQuestion, scope, paper, currentDocument, cu
               h('small', { className: 'prism-muted', title: readingSourceLabel(item) }, item.source.pdfOriginal ? studioSourceLine(item,paper) : readingSourceLabel(item), context ? '' : ' · 历史来源'),
               h('blockquote', { className: 'prism-reading-quote' }, item.quote),
               item.judgment ? h(ResearchContent, { text: item.judgment, showRawToggle: false }) : null,
+              pdfIndex&&context&&sameText(item)?studioAction(prismUi.TextSearch,'定位正文',()=>findInPage(item.source),{variant:'ghost'}):null,
               scope.projectId&&context?h(StudioExcerptAction,{store,paper,currentPapers,projectId:scope.projectId,record:item,question:projectQuestion}):null,
               guidedHelp('核对出处', h(React.Fragment, null,
                 context ? h('pre', { className: 'prism-reading-context' }, context.before, h('mark', null, context.match), context.after)
