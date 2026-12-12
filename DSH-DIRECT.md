@@ -12,13 +12,13 @@ if (Test-Path -LiteralPath $prismHome) { throw 'Choose a new dedicated directory
 New-Item -ItemType Directory -Path $prismHome | Out-Null
 $env:DSH_HOME = $prismHome
 dsh --profile web --dump-config | Out-Null
-dsh plugin --profile web add ./prism-local-workbench-0.2.0-preview.1.tgz --offline --ignore-scripts
+dsh plugin --profile web add ./prism-local-workbench-0.3.0-preview.1.tgz --offline --ignore-scripts
 ```
 
 Before starting the Web host, put the dedicated local component override in `profiles/web/cordis.patch.yml` under that new DSH home. Use [the config example](prism-dsh.example.yml), generate a new `storageNamespace` with `[guid]::NewGuid()`, and replace the example origin and paths. Leave the recovery and reference PDF settings commented until you have specified their own writable directory or explicitly trusted local PDF. The packaged component starts disabled outside an explicit local enablement.
 
 ```powershell
-dsh --profile web --host 127.0.0.1 --port 33833 --no-open
+dsh --profile web --host 127.0.0.1 --port 33863 --no-open
 ```
 
 Open the official local authorization link printed by DSH in your chosen browser profile. Sign in through the DSH account menu. The local owner authorization and model sign-in stay with that dedicated host. Keep this terminal for future starts so that `DSH_HOME` points to the same dedicated folder. Reopen with a fresh terminal by setting the same `DSH_HOME` and starting the same loopback origin.

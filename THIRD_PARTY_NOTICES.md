@@ -4,7 +4,7 @@
 
 PRISM’s built-in preset adapts a short set of writing rules from Kiterlin’s anti-defensive-writing skill. Copyright (c) 2026 Kiterlin. The MIT notice is included in `third-party/anti-defensive-writing/LICENSE`. [Upstream source](https://github.com/Kiterlin/anti-defensive-writing).
 
-Original PRISM code awaits a publication license decision. Each third-party component or document keeps the terms described here.
+The original PRISM code and the components below have separate notices. Each third-party component or document keeps the terms described here.
 
 ## shadcn/ui and control build dependencies
 
@@ -47,7 +47,7 @@ The source archive was cross-checked byte-for-byte with the original 1.07.4 sour
 The exact versions and registry integrity hashes are recorded in `package-lock.json`:
 
 - esbuild 0.25.12 (MIT; build-time only)
-- React and ReactDOM 18.3.1 (MIT; tests/native Host supplies React at runtime)
+- React and ReactDOM 18.3.1 (MIT). DSH supplies React at runtime. The optional local reader bundles the upstream production UMD builds with their licenses in `reader/`.
 - jsdom 31.0.0 and its locked transitive dependencies (test-time only; individual npm package licenses apply)
 
 The source archive omits `node_modules`. Use `npm ci --ignore-scripts` to install the pinned build dependencies. Obtain the DSH runtime independently from the official distributor.

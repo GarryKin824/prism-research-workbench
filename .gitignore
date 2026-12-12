@@ -1,4 +1,14 @@
 node_modules/
+PRISM-data/
+prism-launch.json
+rollback-*/
+/reader/
+/CONTENTS.sha256
+/START-HERE.html
+*.zip
+.env
+.env.*
+!.env.example
 lib/
 src/pdf-intake/child-bundle.mjs
 src/pdf-intake/child-source.mjs

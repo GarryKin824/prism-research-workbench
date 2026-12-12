@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="text-scale" content="scale">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PRISM · 从一篇论文开始</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#152439;font:1rem/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif}
+main{max-inline-size:66rem;margin:auto;padding:clamp(1rem,4%,3rem)}
+header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
+header{border-block-end:1px solid #ced8df;padding-block-end:1rem}
+header b{display:flex;align-items:center;gap:.6rem;font-size:1.125rem}header svg{inline-size:2.125rem;block-size:2.125rem}
+small,footer,header{color:#46586d;font-size:.875rem}h1{font-size:1.7rem;line-height:1.35;margin-block:1.75rem .4rem}
+h2{font-size:1.15rem;margin:0 0 .5rem}p{margin:.5rem 0 1rem}strong{color:#0b635c}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;margin-block:1.5rem}
+article{min-inline-size:0;background:white;border:1px solid #d7e0e6;border-radius:.85rem;padding:1.4rem}
+code{background:#e6f4f0;color:#075951;padding:.16em .4em;border-radius:.35rem;font:600 .92em/1.5 Consolas,monospace;overflow-wrap:anywhere}
+a{color:#05675d;text-underline-offset:.22rem}a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+ol{padding-inline-start:1.4rem}li{padding-inline-start:.3rem;margin-block:.5rem}li::marker{color:#116f64;font-weight:bold}
+footer{border-block-start:1px solid #ced8df;padding-block-start:1.25rem}footer span{max-width:44rem}
+@media print{body{background:white}main{padding:0}article{break-inside:avoid}footer{font-size:10pt}}
+</style></head>
+<body><main>
+<header><b><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" fill="#096c63" rx="9"/><path d="M7 12 16 7 25 12 16 17Z M7 16 16 21 25 16 M7 20 16 25 25 20" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6"/></svg>PRISM</b><span>Windows · 研读工作台</span></header>
+<h1>从一篇论文开始</h1>
+<p>先解压整个文件夹，确认电脑已安装 Node.js 24 或更高版本。在资源管理器里按下面的文件名双击。选择一个入口，之后沿用它和同一浏览器。</p>
+<section>
+<article>
+<h2>读论文、做摘录和写作</h2>
+<p><strong>先看新版界面，选这条。</strong> 不需要账号或 DSH。</p>
+<p>双击 <code>TRY-PRISM.cmd</code>，保留命令窗口。浏览器会打开本机研读页。未自动打开时，在浏览器输入 <code>http://127.0.0.1:33862/</code>。</p>
+<small>可以预览、下载研究任务文本。此入口不连接模型。资料只保存在当前浏览器的这个地址下。</small>
+</article>
+<article>
+<h2>让模型参与研究和复核</h2>
+<p>已有官方 DSH 0.2.2-rc.1 时，使用独立的固定文件夹。</p>
+<p>首次双击 <code>INSTALL-PRISM.cmd</code>，以后双击 <code>START-PRISM.cmd</code>。按宿主页面完成本机授权，在账号菜单登录 DeepSeek。</p>
+<small>宿主与本机研读分别保存。先核对材料与账号费用，点击「确认发送一次」才提交。账号、额度与模型服务需自行准备。</small>
+</article>
+</section>
+<h2>用公开示例练习一次</h2>
+<ol>
+<li>点「试读示例」，信任并提取正文，确认 25 页并保留原件。导入后选「用这篇建项目」。</li>
+<li>选「实验与前后对照」，先问两个流域的夏季变化能否比较。打开研究计划，在「流程级输出要求」统一写法。</li>
+<li>读 PDF 文件内第 11 页的结果，和第 12 页表 2 的 MWMT 行逐列对照。看清单位、区间和表注，保留分歧。<a href="https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0314295" rel="noreferrer noopener">期刊表注更正</a></li>
+<li>把依据存成摘录，进入「判断与写作」。写下自己的判断、核对出处并采纳。用「预览导出」核对篇目和内容，下载 Word 或 Markdown。</li>
+</ol>
+<footer><span>清理浏览器数据或更换设备前，请下载项目便携备份和 PDF 原件分卷，并另存未提交的草稿。授权地址只留在本机。</span><a href="../QUICKSTART.zh-CN.md">快速开始</a><a href="../QUICKSTART.en.md">English</a></footer>
+</main></body></html>

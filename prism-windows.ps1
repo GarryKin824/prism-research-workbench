@@ -2,7 +2,7 @@ param(
     [ValidateSet('Start','StartManual','Open','Install','Status')][string]$Action='Start',
     [string]$Config=(Join-Path $PSScriptRoot 'prism-launch.json'),
     [string]$DshEntry,
-    [ValidateRange(1024,65535)][int]$Port=33833,
+    [ValidateRange(1024,65535)][int]$Port=33863,
     [ValidateRange(0,65535)][int]$ProxyPort=0
 )
 $ErrorActionPreference='Stop'
@@ -93,11 +93,12 @@ if(!(Test-Path -LiteralPath $patch -PathType Leaf) -or (Get-Content -Raw -Litera
 }
 $live=Test-ListeningPort $port
 if($Action -eq 'Status'){Write-Output ([pscustomobject]@{origin=$origin;listening=$live});return}
-if($live -and $Action -eq 'Open'){
+if($live -and $Action -in 'Open','Start'){
     $listeners=@(Get-NetTCPConnection -State Listen -LocalPort $port)
     if($listeners.Count -ne 1 -or $listeners[0].LocalAddress -ne '127.0.0.1'){throw 'The configured port is occupied by a different listener.'}
     $running=Get-CimInstance Win32_Process -Filter "ProcessId=$($listeners[0].OwningProcess)"
-    if(!$running.CommandLine -or $running.CommandLine -notmatch '(?i)bin\.js.*--profile web.*--host 127\.0\.0\.1.*--port '){throw 'The configured port is not a DSH web listener.'}
+    $expected=[Regex]::Escape($entry)+'"?\s+--profile web\s+--host 127\.0\.0\.1\s+--port '+$port+'(?:\s|$)'
+    if(!$running.CommandLine -or $running.CommandLine -notmatch $expected){throw 'The configured port is not this DSH web listener.'}
     Start-Process $origin
     return
 }

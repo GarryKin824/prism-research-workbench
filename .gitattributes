@@ -1,2 +1,4 @@
 *.pdf binary
 *.png binary
+/TRY-PRISM.cmd text eol=crlf
+/BUILD-PRISM.cmd text eol=crlf
