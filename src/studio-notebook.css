@@ -226,3 +226,17 @@
 .prism-shell .studio-frame .studio-dois { display:grid; gap:.55rem; overflow-wrap:anywhere; }
 .prism-shell .studio-frame .studio-dois small { display:block; line-height:1.5; }
 .prism-shell .studio-frame .studio-dois button { white-space:normal; text-align:start; padding:.15rem .25rem; color:var(--prism-accent); max-inline-size:100%; overflow-wrap:anywhere; }
+.prism-shell .studio-frame .studio-check .studio-kind-field { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.75rem; }
+.prism-shell .studio-frame .studio-check :is(.studio-difference,.studio-source-note) { border-block:0; padding:0; }
+.prism-shell .studio-frame .studio-check .studio-source-note :is(summary,legend),
+.prism-shell .studio-frame .studio-source-facts { color:var(--prism-accent); overflow-wrap:anywhere; font-weight:600; }
+.prism-shell .studio-frame .studio-source-note fieldset,.prism-shell .studio-difference-form {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr)); gap:.65rem;
+  border:none; padding:.35rem 0; margin:0; min-inline-size:0;
+}
+.prism-shell .studio-frame .studio-source-note fieldset { grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr)); }
+.prism-shell .studio-frame :is(.studio-source-note,.studio-difference) label { display:grid; align-content:start; gap:.25rem; min-inline-size:0; }
+.prism-shell .studio-frame .studio-source-note :is(input,select) { inline-size:100%; min-inline-size:0; }
+.prism-shell .studio-frame .studio-quantity-hints p { margin:0; }
+.prism-shell .studio-frame .studio-quantity-hints p + p { margin-block-start:.5rem; }
+.prism-shell .studio-frame .studio-computed p { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; margin:0; }

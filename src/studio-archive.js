@@ -104,9 +104,9 @@ function StudioArchiveReview({store,view}) {
             h('pre',{className:'studio-preserve'},ex.input.text))):null):null,
     judgments.length?h('details',null,h('summary',null,'查看判断版本 · '+judgments.length),
       judgments.map(({draft:d,revision})=>h('article',{key:d.id+':'+revision},h('h4',null,d.question),
-        h('small',null,'第 '+revision+' 版 · '+(d.confirmed?'当时已采纳':'当时待核')),h('p',null,d.judgment),
+        h('small',null,'第 '+revision+' 版 · '+(d.confirmed?'当时已采纳':'当时待核')),h('p',null,[studioCore.kindLabel(d),d.judgment].filter(Boolean).join(' · ')),
         d.reason?h('p',null,d.reason):null,h('details',null,h('summary',null,'当时的原句与依据'),
-          d.anchor?h('blockquote',null,d.anchor.quote):null,d.evidence.map(r=>h('p',{key:r.id},r.quote)))))):null,
+          d.anchor?h('blockquote',null,d.anchor.quote):null,d.evidence.map(r=>h('p',{key:r.id},[studioCore.evidenceLine(studioCore.sourceNote(d,r.id)),r.quote].filter(Boolean).join('　'))))))):null,
     page&&paired?h(StudioOriginal,{store,paper,currentPapers:()=>[paper],archiveFile:file.file,firstPage:page,
       direct:scope?.direct??null,range:ex?.basis?.range,returnLabel:'返回历史结果',onDismiss:()=>open(null)}):null);
 }

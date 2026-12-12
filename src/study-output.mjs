@@ -1,4 +1,5 @@
 import {MEASURES,RELATIONS,compareJudgments} from './study-notebook.mjs';
+import {kindLabel,sourceNote,evidenceLine} from './study-review-aids.mjs';
 import {pageListLabel} from './study-materials.mjs';
 
 const example='70476bc876edbaf72b140abff3ec7578000986ddc352dfb06f18ae05504e6b95';
@@ -46,13 +47,13 @@ export function comparisonText(rows) {
   if(new Set(rows.map(r=>r.draft.paperId)).size<rows.length)lines.push('其中有同一论文的多条判断。');
   return lines.join('');
 }
-export function shareStudy({rows,papers,heading='研究笔记',citations=[]}) {
+export function shareStudy({rows,papers,heading='研究笔记',citations=[],includeReasons=false}) {
   const selected=rows.filter(row=>row.ready && row.draft.confirmed && row.draft.relation!=='pending'
     && row.checks?.length===row.draft.evidence.length && row.checks.length>0
     && row.checks.every(check=>check.status==='text-only'||check.status==='verified'&&check.pages?.length));
   const blocks=[],refs=new Map(),records=[],groups=new Map();
   const add=(style,text)=>{if (string(text))blocks.push({style,text:toPrint(text)})};
-  const labels=['判断','与原主张的关系','问题',...Object.values(MEASURES),'作者','年份','篇名','期刊','DOI','更正 DOI','出处'];
+  const labels=['判断','与原主张的关系','问题',...Object.values(MEASURES),'作者','年份','篇名','期刊','DOI','更正 DOI','出处','判断性质','逐段标注'];
   add('Title',heading||'研究笔记');
   for (const row of selected) {
     const {draft:d,checks}=row;
@@ -63,19 +64,37 @@ export function shareStudy({rows,papers,heading='研究笔记',citations=[]}) {
     if(!refs.has(key))refs.set(key,{number:refs.size+1,cite});
     const {number}=refs.get(key);
     const positions=[...new Set(checks.map((c,i)=>location(c,d.evidence[i])))];
-    const pointer=['['+number+']',positions.join('、'),d.measure.location].filter(Boolean).join(' · ');
+    const label=kindLabel(d);
+    const reference=[label,'['+number+']'].filter(Boolean).join(' · ');
+    const pointer=[reference,positions.join('、'),d.measure.location].filter(Boolean).join(' · ');
     if(!groups.has(d.question))groups.set(d.question,[]);
-    groups.get(d.question).push({row,pointer});
+    const sources=d.evidence.map((e,i)=>{
+      const text=evidenceLine(sourceNote(d,e.id));
+      return text?location(checks[i],e)+' · '+text:'';
+    }).filter(Boolean);
+    const marked=sources.length===d.evidence.length;
+    groups.get(d.question).push({row,pointer:marked?reference:pointer,sources,marked});
     records.push([d.judgment,RELATIONS[d.relation],d.question,...Object.keys(MEASURES).map(k=>d.measure[k]),
-      cite.author,cite.year,cite.title,cite.journal,cite.doi,cite.correction,positions.join('、')].map(toPrint));
+      cite.author,cite.year,cite.title,cite.journal,cite.doi,cite.correction,positions.join('、'),kindLabel(d),sources.join('\n')].map(toPrint));
   }
   for (const [question,group] of groups) {
     add('Heading1',question);
-    for(const {row:{draft:d},pointer} of group) {
+    for(const {row:{draft:d},pointer,sources,marked} of group) {
       add('Conclusion',d.judgment);
       add('Reference',pointer);
-      add('Normal',factText(d.measure));
-      if (d.reason.trim())add('Reason','判断依据　'+d.reason);
+      for(const source of sources)add('Normal',source);
+      const facts={...d.measure};
+      // A per-excerpt figure already has its own location and unit. Keep
+      // nonduplicated comparison details, including values for other groups.
+      if(marked){
+        for(const key of ['value','unit','uncertainty','comparison']){
+          if(d.annotations.notes.some(note=>note[key]===facts[key]))facts[key]='';
+        }
+        if(d.measure.location&&!d.annotations.notes.some(note=>note.location===d.measure.location))
+          add('Reference',d.measure.location);
+      }
+      add('Normal',factText(facts));
+      if (includeReasons&&d.reason.trim())add('Reason','判断依据　'+d.reason);
     }
     if(group.length>1)add('Reason',comparisonText(group.map(g=>g.row)));
   }

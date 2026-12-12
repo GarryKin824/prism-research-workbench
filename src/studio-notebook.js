@@ -13,6 +13,11 @@ function StudioStudyComparison({rows,onDismiss}) {
         h('tbody',null,
           line('研究问题',rows.map(row=>row.draft.question)),
           line('判断',rows.map(row=>row.draft.judgment)),
+          line('判断性质',rows.map(row=>studioCore.kindLabel(row.draft))),
+          line('逐段标注',rows.map(({draft:d})=>d.evidence.map((e,i)=>{
+            const line=studioCore.evidenceLine(studioCore.sourceNote(d,e.id));
+            return line?'引文 '+(i+1)+'　'+line:'';
+          }).filter(Boolean).join('\n')),rows.some(r=>studioCore.measurementDiverges(r.draft))),
           ...Object.entries(studioCore.MEASURES).map(([key,label])=>line(label,rows.map(row=>row.draft.measure[key]),
             comparison.differences.includes(label)||key==='uncertainty'&&comparison.intervalsDiffer||key==='value'&&comparison.valuesDiffer)),
           line('判断依据',rows.map(row=>row.draft.reason)),
@@ -28,8 +33,9 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
   const privateFile=format==='json';
   const scope={storage:store.annotationStorage,namespace,projectId};
   const [useRevisions,toggleRevisions]=React.useState(false);
-  function titleOf(rows,citations,include=useRevisions,heading=title) {
-    return studioCore.shareStudy({rows,papers:currentPapers(),heading,citations:include?citations:[]});
+  const [includeReasons,setReasons]=React.useState(false);
+  function titleOf(rows,citations,include=useRevisions,heading=title,reasons=includeReasons) {
+    return studioCore.shareStudy({rows,papers:currentPapers(),heading,citations:include?citations:[],includeReasons:reasons});
   }
   function revisedCitations(rows) {
     const ids=rows.filter(r=>r.ready&&r.draft.confirmed).map(r=>r.draft.paperId);
@@ -104,6 +110,11 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
           setReport({...report,preview:titleOf(report.rows,report.citations,useRevisions,heading)});
         }})):null),
     preview?h(React.Fragment,null,
+      !privateFile&&format!=='csv'&&report.rows.some(r=>r.ready&&r.draft.confirmed&&r.draft.reason.trim())?
+        h('label',{className:'studio-reason-opt'},h('input',{type:'checkbox',checked:includeReasons,disabled:busy,onChange:e=>{
+          const withReasons=e.target.checked;setReasons(withReasons);
+          setReport({...report,preview:titleOf(report.rows,report.citations,useRevisions,title,withReasons)});
+        }}),'附上我的判断依据与改写理由'):null,
       !privateFile&&report.stale?h('p',{className:'studio-warning'},'部分书目修订已换版或暂时无法核对。这些条目沿用原始书目。'):null,
       !privateFile&&report.citations.length?h('div',{className:'studio-export-bib'},
         h('label',null,h('input',{type:'checkbox',checked:useRevisions,disabled:busy,onChange:e=>{
@@ -149,14 +160,14 @@ function StudioJudgmentDetail({row,store,history,paper,resolve,currentPapers,onE
       h('select',{'aria-label':'查看判断版本',value:revision,onChange:e=>change(Number(e.target.value))},
         history.map(r=>h('option',{key:r.revision,value:r.revision},'第 '+r.revision+' 版')))),
     h('h3',null,draft.question),h('p',{className:'studio-judgment-body'},draft.judgment),
-    h('p',null,studioCore.RELATIONS[draft.relation],'　',draft.reason),
+    h('p',null,[studioCore.kindLabel(draft),studioCore.RELATIONS[draft.relation],draft.reason].filter(Boolean).join(' · ')),
     draft.anchor?h('section',{className:'studio-claim'},h('small',null,'保留的答复原句'),h('blockquote',null,draft.anchor.quote),
       info?.record.execution?h(StudioResultReceipt,{record:info.record,current:info.data?.current}):null,
       !info?.data?.sameDocument?h('p',{className:'studio-warning'},'保存时的来源版本待核对。'):null):null,
     h('dl',{className:'studio-measure-list'},Object.entries(draft.measure).filter(([,v])=>v).map(([k,v])=>
       h(React.Fragment,{key:k},h('dt',null,studioCore.MEASURES[k]),h('dd',null,v)))),
     h('h4',null,'原文依据'),
-    draft.evidence.map(e=>h(StudioExcerptOption,{key:e.id,paper,entry:e,onView:(page,mode,position)=>set({page,mode,position})})),
+    draft.evidence.map(e=>h(StudioExcerptOption,{key:e.id,paper,entry:e,note:studioCore.sourceNote(draft,e.id),onView:(page,mode,position)=>set({page,mode,position})})),
     original?h(StudioOriginal,{store,paper,currentPapers,firstPage:original.page,initialView:original.mode,position:original.position,
       onDismiss:()=>set(null),claim:draft.judgment,returnLabel:'返回判断'}):null);
 }
@@ -267,7 +278,7 @@ function StudioNotebook({store,deskJump,finishDeskJump,project,paper,papers,acti
               h('span',null,studioCore.RELATIONS[d.relation]),h('span',null,'第 '+row.revision+' 版'),h('span',null,d.title)),
             h('small',null,d.question),
             h('button',{type:'button',variant:'ghost',onClick:()=>open({kind:'detail',row})},d.judgment),
-            h('small',null,d.evidence.length+' 段依据',d.measure.location?' · '+d.measure.location:'',
+            h('small',null,d.evidence.length+' 段依据',studioCore.kindLabel(d)?' · '+studioCore.kindLabel(d):'',d.measure.location?' · '+d.measure.location:'',
               d.evidence.some(e=>!studioCore.studySourceMatches(e,visible(d.paperId)))?' · 来源变更，待核对':'')),
           h('div',{className:'studio-actions'},
             studioAction(prismUi.FileSearch,'判断与出处',()=>open({kind:'detail',row}),{variant:'ghost'}),

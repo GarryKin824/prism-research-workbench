@@ -1,4 +1,5 @@
 import { validReadingRecord, readingSourceMatches, pdfOriginalAtCapture, checkReadingSources } from './reading-evidence.mjs';
+import { validClaimNotes, kindLabel, evidenceLine } from './study-review-aids.mjs';
 import { byteLength } from './study-materials.mjs';
 
 export const STUDY_STORE = 'study-judgments-v1';
@@ -67,13 +68,15 @@ export function readStudyDraft(raw) {
   if(strict(x?.measure,Object.keys(MEASURES).filter(k=>!['study','sample'].includes(k)))) {
     x.measure.study='';x.measure.sample='';
   }
-  if (!strict(x,draftKeys) || !id(x.id) || !integer(x.base) || x.base<0 || x.base>=MAX_VERSIONS
+  const annotated=Object.hasOwn(x??{},'annotations');
+  if (!strict(x,annotated?[...draftKeys,'annotations']:draftKeys) || !id(x.id) || !integer(x.base) || x.base<0 || x.base>=MAX_VERSIONS
       || !id(x.paperId) || !bounded(x.title,2000) || !x.title.trim()
       || !bounded(x.question,2500) || !bounded(x.judgment,6000) || !bounded(x.reason,2500)
       || typeof x.relation!=='string' || !Object.hasOwn(RELATIONS,x.relation) || typeof x.confirmed!=='boolean'
       || !strict(x.measure,Object.keys(MEASURES)) || !Object.values(x.measure).every(value=>bounded(value,500))
       || !Array.isArray(x.evidence) || x.evidence.length>12 || x.evidence.some(r=>!validReadingRecord(r))
       || new Set(x.evidence.map(r=>r.id)).size!==x.evidence.length
+      || annotated&&!validClaimNotes(x.annotations,x.evidence)
       || a!==null && (!strict(a,['id','sha256','requestId','start','end','quote']) || !id(a.id) || !sha(a.sha256)
         || a.requestId!==null&&!id(a.requestId) || !integer(a.start) || !integer(a.end) || a.start<0 || a.end<=a.start
         || a.end>32000 || !bounded(a.quote,32000) || !a.quote.trim() || a.quote.length!==a.end-a.start))
@@ -158,7 +161,7 @@ export function selectJudgments(book,{papers,term='',confirmedOnly=false,relatio
   const selected=papers ? new Set(papers) : null, keyword=term.trim().toLowerCase();
   return currentJudgments(book).filter(({draft:d})=>(!selected||selected.has(d.paperId))
     && (!confirmedOnly||d.confirmed) && (!relation||d.relation===relation)
-    && (!keyword || [d.title,d.question,d.judgment,d.reason,...Object.values(d.measure)].join('\n').toLowerCase().includes(keyword)));
+    && (!keyword || [d.title,d.question,d.judgment,d.reason,kindLabel(d),...(d.annotations?.notes??[]).map(evidenceLine),...Object.values(d.measure)].join('\n').toLowerCase().includes(keyword)));
 }
 
 export function compareJudgments(rows) {

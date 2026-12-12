@@ -35,7 +35,7 @@ function StudioQuantityReview({draft}) {
     report.hints.length>6?h('small',null,'另有 '+(report.hints.length-6)+' 项待核。'):null):
     report.count?h('p',{className:'prism-muted'},'在所选文字找到同值。仍需确认表列、口径和含义。'):null;
 }
-function StudioExcerptOption({entry,paper,chosen,onChoose,onView}) {
+function StudioExcerptOption({entry,paper,chosen,onChoose,onView,note,onNote,position}) {
   const [candidates,show]=React.useState(false);
   const same=studioCore.studySourceMatches(entry,paper);
   const pages=same&&entry.source.pdfOriginal?studioCore.sourcePages(entry.source,paper.document?.pdfText):[];
@@ -44,6 +44,7 @@ function StudioExcerptOption({entry,paper,chosen,onChoose,onView}) {
     h('div',{className:'studio-index-head'},h('strong',null,studioSourceLine(entry,paper)),
       pages.length?studioAction(prismUi.FileSearch,'查看原页',()=>onView(pages[0]),{variant:'ghost'}):null),
     h('blockquote',null,entry.quote),
+    h(StudioSourceNotes,{entry,note,onNote,position}),
     entry.judgment?h('p',null,'摘录判断　',entry.judgment):null,
     h('div',{className:'studio-actions'},
       onChoose?studioAction(chosen?prismUi.Minus:prismUi.Plus,chosen?'移出本条':'选作依据',
@@ -107,10 +108,18 @@ function StudioJudgmentEditor({store,paper,projectId,currentPapers,resolve,initi
     if(op.current)return;
     setUnsavedClose(false);
     const next={...draft,...patch,confirmed:false};
+    if(patch.evidence&&next.annotations)next.annotations={...next.annotations,
+      notes:next.annotations.notes.filter(n=>patch.evidence.some(e=>e.id===n.id))};
     setDraft(next);warn('');askDiscard(false);
     try {const text=JSON.stringify(next);studioCore.readStudyDraft(text);if(text.length>200000)throw Error('STUDY_STORAGE');cache(text)}
     catch(e){warn(studyErrors[e.message]??studyErrors.STUDY_STORAGE);setVolatile(true)}
   }
+  const annotate=(kind,notes)=>edit({annotations:studioCore.annotateClaim(draft,kind,notes).annotations});
+  const setNote=note=>{
+    const previous=draft.annotations?.notes??[];
+    const notes=previous.some(n=>n.id===note.id)?previous.map(n=>n.id===note.id?note:n):[...previous,note];
+    annotate(draft.annotations?.kind??'',notes);
+  };
   const attach=row=>{
     if(draft.evidence.length>=12)throw Error('每条判断最多选 12 段依据。');
     if(draft.evidence.some(e=>e.source.sha256===row.source.sha256&&e.source.start===row.source.start
@@ -192,7 +201,8 @@ function StudioJudgmentEditor({store,paper,projectId,currentPapers,resolve,initi
         h('div',{className:'studio-index-head'},h('h3',null,'原文依据',draft.evidence.length?' · '+draft.evidence.length:''),
           studioAction(prismUi.FileSearch,pages?'对照原页':'选取原文',()=>choose(focusPage),
             {'aria-haspopup':'dialog',disabled:!paper.document||busy})),
-        draft.evidence.map(e=>h(StudioExcerptOption,{key:e.id,entry:e,chosen:true,paper,onView:choose,
+        draft.evidence.map((e,index)=>h(StudioExcerptOption,{key:e.id,entry:e,chosen:true,paper,onView:choose,
+          note:studioCore.sourceNote(draft,e.id),onNote:setNote,position:index+1,
           onChoose:()=>edit({evidence:draft.evidence.filter(item=>item.id!==e.id)})})),
         filtered.length?h('details',{open:!draft.evidence.length},h('summary',null,'已有摘录 · '+filtered.length),
           filtered.map(row=>h(StudioExcerptOption,{key:row.id,entry:row,paper,onView:choose,onChoose:addExisting}))):
@@ -205,6 +215,10 @@ function StudioJudgmentEditor({store,paper,projectId,currentPapers,resolve,initi
             {disabled:!!draft.judgment||draft.anchor.quote.length>6000,variant:'ghost'}):null),
         h('textarea',{ref:title,id:questionId+'-judgment',rows:4,maxLength:6000,placeholder:'先写结论，保留比较对象、条件和不确定性。',
           value:draft.judgment,onChange:e=>edit({judgment:e.target.value})}),
+        h(StudioClaimPrompts,{draft}),
+        h('label',{className:'studio-kind-field'},'判断性质',h('select',{value:draft.annotations?.kind??'',
+          onChange:e=>annotate(e.target.value,draft.annotations?.notes??[])},h('option',{value:''},'可选'),
+          Object.entries(studioCore.CLAIM_KINDS).map(([k,v])=>h('option',{key:k,value:k},v)))),
         h('fieldset',{className:'studio-relations'},h('legend',null,'依据与主张的关系'),
           Object.entries(studioCore.RELATIONS).map(([value,label])=>h('label',{key:value},
             h('input',{type:'radio',name:questionId+'-relation',value,checked:value===draft.relation,onChange:()=>edit({relation:value})}),label))),
@@ -214,11 +228,54 @@ function StudioJudgmentEditor({store,paper,projectId,currentPapers,resolve,initi
         h('details',{className:'studio-measures'},h('summary',null,'记录数值、表列与比较口径'),
           h('div',null,Object.entries(studioCore.MEASURES).map(([field,label])=>h('label',{key:field},label,
             h('input',{maxLength:500,value:draft.measure[field],onChange:e=>edit({measure:{...draft.measure,[field]:e.target.value}})}))))),
-        h(StudioQuantityReview,{draft}))),
+        h(StudioQuantityReview,{draft}),h(StudioDifference,{draft,edit}))),
     h('div',{hidden:true,ref:mount}),
     original?h(StudioOriginal,{store,paper,currentPapers,firstPage:original.page,initialView:original.mode,position:original.position,
       claim:draft.anchor?.quote??draft.question,returnLabel:'返回判断',direct:same&&scope?scope.direct:null,range:ex?.basis?.range,
       onDismiss:()=>openOriginal(null),onCapture:next=>{
         attach({...next,savedAt:new Date().toISOString()});openOriginal(null);
       }}):null);
+}
+
+// The difference calculator is a scratch pad until the reader inserts a line.
+function StudioDifference({draft,edit}) {
+  const [data,change]=React.useState({type:'',left:'',right:'',value:''});
+  const result=studioCore.differenceDirection(data);
+  const field=(key,title,max=50)=>h('label',null,title,h('input',{value:data[key],maxLength:max,
+    onChange:e=>change({...data,[key]:e.target.value})}));
+  const append=(line)=>studioAction(prismUi.Plus,'加入判断依据',()=>{
+    if(!line)return;
+    edit({reason:[draft.reason.trimEnd(),line].filter(Boolean).join('\n')});
+  },{variant:'ghost',disabled:!line||draft.reason.includes(line)||draft.reason.length+line.length+1>2500});
+  return h('details',{className:'studio-difference'},
+    h('summary',null,'核对差值方向与百分点'),
+    h('p',{className:'prism-muted'},'只对原文明确报告的差值换向。相对增幅、赔率比和回归系数不能在这里换算。'),
+    h('label',null,'原始差值的口径',h('select',{value:data.type,onChange:e=>change({...data,type:e.target.value})},
+      h('option',{value:''},'选择口径'),h('option',{value:'gap'},'同单位差值，不换算单位'),
+      h('option',{value:'proportion'},'概率之差（小数）'),h('option',{value:'points'},'概率之差（百分点）'))),
+    h('div',{className:'studio-difference-form'},field('left','被减组'),field('right','参照组'),field('value','原差值',32)),
+    h('small',null,'按原表方向填写。只有加入判断依据的行会随草稿保留。'),
+    result.reason?h('p',null,result.reason):h('div',{className:'studio-computed'},
+      h('p',null,result.forward,append(result.forward)),
+      h('p',null,result.reverse,append(result.reverse)),
+      h('small',null,'如需引用区间，换向后也要交换端点并取相反数。')));
+}
+function StudioSourceNotes({entry,note,onNote,position}) {
+  const current=note||studioCore.emptySourceNote(entry.id);
+  const line=studioCore.evidenceLine(note);
+  if(!onNote)return line?h('p',{className:'studio-source-facts'},line):null;
+  return h('details',{className:'studio-source-note'},
+    h('summary',null,line||'标注这段来源'),
+    h('fieldset',null,h('legend',null,'引文 '+position+' 的标注'),
+      h('label',null,'证据作用',h('select',{value:current.role,onChange:e=>onNote({...current,role:e.target.value})},
+        h('option',{value:''},'选择作用'),Object.entries(studioCore.SOURCE_ROLES).map(([key,label])=>h('option',{value:key,key},label)))),
+      Object.entries(studioCore.NOTE_FIELDS).map(([key,label])=>h('label',{key},label,
+        h('input',{maxLength:300,value:current[key],onChange:e=>onNote({...current,[key]:e.target.value})})))),
+    note?h(StudioQuantityReview,{draft:{measure:note,evidence:[entry]}}):null);
+}
+function StudioClaimPrompts({draft}) {
+  const hints=studioCore.claimChecks(draft);
+  if(!hints.length)return null;
+  return h('aside',{className:'studio-quantity-hints','aria-label':'判断核对提示'},
+    hints.map(item=>h('p',{key:item.code},h('strong',null,item.label,'　'),item.action)));
 }
