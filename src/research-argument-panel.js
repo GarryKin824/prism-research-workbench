@@ -8,7 +8,7 @@ const argumentMessages = {
   ARGUMENT_SCOPE_CHANGED: '项目或来源发生变化，请重新核对。草稿仍在。',
 };
 
-function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active, ready, scopeToken, libraryRevision, draftMemory }) {
+function ResearchArgumentPanel({ store, projectId, projectQuestion, onNotebook, papers, currentPapers, active, ready, scopeToken, libraryRevision, draftMemory }) {
   const core = readingEvidenceCore.researchArgument;
   const namespace = store.getStorageKey();
   const storage = store.annotationStorage;
@@ -130,6 +130,25 @@ function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active
   function openVersion(row) { openDraft({ ...row.draft, base: row.revision }); }
   function newQuestion() { openDraft(core.newArgumentDraft(globalThis.crypto.randomUUID())); }
 
+  function startGroup(group) {
+    if (!clean || draft || !canEdit || group.tooLong) return;
+    return run(async ({ guard, isCurrent }) => {
+      // Never transplant a newer revision under a previously seen question.
+      if (group.items) {
+        const groups = await studioCore.studyArgumentGroups({ ...scope, isCurrent });
+        guard();
+        const same = groups.find(g => g.question === group.question);
+        if (!same || JSON.stringify(same) !== JSON.stringify(group)) {
+          setMessage({ error: '判断或摘录已变化。请重新打开研究论证，核对后再起草。' });
+          return;
+        }
+      }
+      const next = core.newArgumentDraft(globalThis.crypto.randomUUID());
+      openDraft({ ...next, question: group.question, links: group.links });
+      setMessage({ status: group.links.length ? '问题与摘录已带入草稿。请逐项选择关系并写出自己的结论。' : '问题已带入草稿，可继续选择摘录。' });
+    }, '无法确认问题或材料的当前版本。请重新打开研究论证。');
+  }
+
   function save(event) {
     event.preventDefault();
     if (!draft?.question.trim() || !dirty) return;
@@ -219,7 +238,7 @@ function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active
       const link = { paperId: chosenPaper.id, title: chosenPaper.title, record, relation: 'other', note: '' };
       const added = draft.links.some(item => core.argumentLinkKey(item) === core.argumentLinkKey(link));
       return h('article', { className: 'prism-argument-link', key: core.argumentLinkKey(link), 'data-testid': 'argument-candidate' },
-        h('p', { className: 'prism-muted' }, readingSourceLabel(record)),
+        h('p', { className: 'prism-muted' }, studioSourceLine(record,chosenPaper)),
         h('blockquote', { className: 'prism-reading-quote' }, record.quote),
         record.judgment ? h(ResearchContent, { text: record.judgment, showRawToggle: false }) : null,
         h('div', { className: 'prism-actions' }, button('核对原文', event => inspect(link, event.currentTarget)),
@@ -227,8 +246,14 @@ function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active
     }));
 
   return h('section', { className: 'prism-argument', 'data-testid': 'research-argument', 'aria-label': '研究论证' },
-    h('div', { className: 'prism-actions' },
-      h('button', { type: 'button', ref: newQuestionButton, onClick: newQuestion, disabled: !canEdit || !clean }, '新建研究问题'),
+    h('header', { className: 'studio-index-head studio-argument-top' },
+      h('div', null, h('h3',null,'研究论证'), h('small',null,draft?'对照来源，整理结论与竞争解释。':
+        latestById.size ? '本项目已保存 '+latestById.size+' 个问题' : '从项目中选材，形成可回查的论证。')),
+      h('button', { type: 'button', ref: newQuestionButton, onClick: newQuestion, disabled: !canEdit || !clean,
+        className: draft || latestById.size ? '' : 'prism-primary' },studioIcon(prismUi.Plus), '新建研究问题')),
+    !draft && canEdit ? h(StudioArgumentStart, { scope, active, canEdit, busy, versions: latestById, projectQuestion,
+      openVersion, begin: startGroup, onNotebook, scopeToken, revision: libraryRevision }) : null,
+    draft && versions?.length ? h('div', { className: 'prism-actions studio-argument-revision' },
       versions?.length ? label('已保存问题', h('select', {
         value: savedBase?.draft.id ?? '', disabled: !canEdit || !clean,
         onChange: event => { if (event.target.value) openVersion(latestById.get(event.target.value)); },
@@ -238,7 +263,7 @@ function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active
         value: draft.base, disabled: !canEdit || !clean,
         onChange: event => openVersion(versions.find(row => row.draft.id === draft.id && row.revision === Number(event.target.value))),
       }, versions.filter(row => row.draft.id === draft.id)
-        .map(row => h('option', { key: row.revision, value: row.revision }, '版本 ' + row.revision)))) : null),
+        .map(row => h('option', { key: row.revision, value: row.revision }, '版本 ' + row.revision)))) : null) : null,
     !ready ? h('p', { role: 'status' }, '正在核对项目范围。') : null,
     entry.damaged !== undefined ? h('p', { role: 'alert' }, '此标签的论证草稿无法解析。原始内容已保留。 ',
       button('下载原始草稿', () => downloadReadingData(entry.damaged, 'PRISM-argument-draft.json'))) : null,
@@ -276,7 +301,7 @@ function ResearchArgumentPanel({ store, projectId, papers, currentPapers, active
               return h('article', { className: 'prism-argument-link', key, 'data-testid': 'argument-link' },
                 h('strong', null, link.title), h('blockquote', { className: 'prism-reading-quote' }, link.record.quote),
                 link.record.judgment ? h(ResearchContent, { text: link.record.judgment, showRawToggle: false }) : null,
-                h('p', { className: 'prism-muted' }, state === 'current' ? '正文可定位' : state
+                h('p', { className: 'prism-muted' }, state === 'current' ? studioSourceLine(link.record, papers.find(p=>p.id===link.paperId)) : state
                   ? '出处待核对 · ' + core.ARGUMENT_SOURCE_ISSUES[state] : '出处待核对'),
                 guidedHelp('来源标识', h('dl', { className: 'prism-source-identifiers' },
                   h('dt', null, '正文来源'), h('dd', null, readingSourceLabel(link.record)),

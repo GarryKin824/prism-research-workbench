@@ -348,7 +348,8 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
  },[guided,scopeReady,findingsProjectReady,verificationBlocked,paper?.id,projectContext?.id,readerOpen,area,activeResult]);
  const projectDesk=typeof useStudioDesk==='function'?useStudioDesk(store,projectContext,scopedPapers,
   guided&&area==='library'&&!readerOpen&&scopeReady&&!verificationBlocked):null;
- const paperLookup=h(LocalPaperLookupPanel,{guided,papers:scopedPapers,selectedId:paper?.id,scopeReady,onSelect:chooseWorkspacePaper});
+ const paperLookup=h(LocalPaperLookupPanel,{guided,papers:scopedPapers,desk:projectDesk,namespace:store.getStorageKey(),projectId:projectContext?.id||'',
+  refreshCitations:citationOpen||area!=='library',selectedId:paper?.id,scopeReady,onSelect:chooseWorkspacePaper});
  const workspace=h('div',{className:guided?'prism-column':undefined},
    !guided?h('header',{style:{marginBottom:12}},h('h1',{style:{fontWeight:500,fontSize:26,margin:'0 0 8px'}},'PRISM 工作台')):null,
   !guided&&accountModel?h('p',{style:{color:palette.muted}},'选择项目并关联论文，在「论文库 → 项目研究实例」保存工作节点的 Prompt 后，可用 DeepSeek 账号发送。'):null,
@@ -391,7 +392,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
       intakeTool==='text'?textIntakeOutcome:null),
      h('div',{className:'prism-intake-body'},
       h('div',{id:'prism-intake-pdf',hidden:intakeTool!=='pdf'},h(PdfIntakePanel,{
-       store,paper,guided:true,disabled:locked,
+       store,paper,visible:intakeTool==='pdf',guided:true,disabled:locked,
        scopeToken:JSON.stringify([area,projectContext?.id||null,projectScope.raw??null]),
        onExport:exportRecords,onImported:selectImportedPaper,onStaging:setPdfStaged,
       })),
@@ -422,7 +423,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
       h(GuidedLibraryTask,{desk:projectDesk,citation:()=>editCitation(true),onJump:openDeskItem,active:area==='library',paper,project:projectContext,persistence:snapshot.persistence,ready:scopeReady,blocked:verificationBlocked,
        onNew:()=>changeStudioProject('',true,paper),canOpen:canReadPaper,canPlan:canPlanPaper,planReady,onRead:openCurrentReader,onNavigate:navigateStage}),
       projectLibrary))):null,
-   readerOpen?h(PaperReader,{key:readerKey,store,scope:readingScope,paper,currentDocument:verifyReadingSource,currentPapers:readCurrentReadingPapers,draftMemory:readingDraftMemory,onExit:()=>{
+   readerOpen?h(PaperReader,{key:readerKey,store,projectQuestion:projectContext?.goal,scope:readingScope,paper,currentDocument:verifyReadingSource,currentPapers:readCurrentReadingPapers,draftMemory:readingDraftMemory,onExit:()=>{
     setIntakeTool('none');
     requestAnimationFrame(()=>stageRoot.current?.querySelector('[data-testid=open-paper-reader]')?.focus());
    }}):null,
@@ -470,19 +471,21 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
   h('section',{id:'workspace-zone-results',className:guided?'prism-stage':undefined,role:'tabpanel',tabIndex:guided&&area==='results'?-1:undefined,'aria-labelledby':'workspace-tab-results',hidden:area!=='results','data-testid':'workspace-results'},
     guided?h(GuidedResultTools,{items:resultTools,active:activeResult,onSelect:setResultTool,
       actions:h('div',{className:'prism-view-actions','aria-label':'成果操作'},
-       paper?guidedButton('阅读当前论文',openCurrentReader,{disabled:!canReadPaper}):null,
-       guidedButton('转到项目便携备份',openPortableBackup)),
+       paper?studioAction(prismUi.BookOpen,h('span',null,'阅读当前论文'),openCurrentReader,
+        {'aria-label':'阅读当前论文',title:'阅读当前论文',variant:'ghost',disabled:!canReadPaper}):null,
+       studioAction(prismUi.FileArchive,h('span',null,'项目备份'),openPortableBackup,
+        {'aria-label':'转到项目便携备份',title:'转到项目便携备份',variant:'ghost'})),
       panes:{
       saved:h(GuidedResults,{store,deskJump,finishDeskJump,projectId:projectContext?.id,paper,active:area==='results'&&activeResult==='saved'&&scopeReady&&!verificationBlocked,onNavigate:navigateStage,onNotebook:()=>openWorkspaceShortcut('notebook'),planReady,currentPapers:readCurrentReadingPapers}),
       notebook:projectContext?.id?h(StudioNotebook,{key:projectContext.id,store,deskJump,finishDeskJump,project:projectContext,paper,papers:scopedPapers,
        active:area==='results'&&activeResult==='notebook'&&scopeReady&&!verificationBlocked,
        libraryRevision:snapshot.revision,scopeToken:projectScope.raw,currentPapers:readCurrentReadingPapers,onNavigate:openWorkspaceShortcut}):null,
-      reading:h(ReadingComparison,{
+      reading:h(ReadingComparison,{projectQuestion:projectContext?.goal,
        key:JSON.stringify([store.getStorageKey(),projectContext?.id??null]),store,projectId:projectContext?.id??null,
        scopeToken:projectScope.raw,libraryRevision:snapshot.revision,papers:scopedPapers,active:area==='results'&&activeResult==='reading',
        ready:scopeReady&&!verificationBlocked,currentPapers:()=>readCurrentReadingPapers('READING_COMPARISON_SCOPE_CHANGED'),
       }),
-      argument:projectContext?.id?h(ResearchArgumentPanel,{
+      argument:projectContext?.id?h(ResearchArgumentPanel,{projectQuestion:projectContext.goal,onNotebook:()=>openWorkspaceShortcut('notebook'),
        key:JSON.stringify([store.getStorageKey(),projectContext.id]),store,projectId:projectContext.id,
        scopeToken:projectScope.raw,libraryRevision:snapshot.revision,papers:scopedPapers,draftMemory:readingDraftMemory,
        active:area==='results'&&activeResult==='argument',ready:scopeReady&&!verificationBlocked,

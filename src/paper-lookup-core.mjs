@@ -2,7 +2,7 @@
  * Never reads storage, fetches a URL, executes markup, or indexes research outputs.
  */
 export const PAPER_LOOKUP_LIMIT = Object.freeze({query:200,terms:32,snippet:180});
-const FIELD_LABELS = Object.freeze({title:'标题',authors:'作者',year:'年份',doi:'DOI',source:'来源',abstract:'摘要（元数据）',text:'已保存文本'});
+const FIELD_LABELS = Object.freeze({title:'标题',corrected:'书目修订',authors:'作者',year:'年份',doi:'DOI',source:'来源',abstract:'摘要（元数据）',text:'已保存文本'});
 const displayText = value => typeof value==='string' ? value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g,' ').replace(/\s+/gu,' ').trim() : '';
 const folded = value => value.toLowerCase().replace(/ς/g,'σ');
 const scalarText = value => typeof value==='string' ? value : typeof value==='number'&&Number.isFinite(value) ? String(value) : '';
@@ -10,12 +10,15 @@ const scalarText = value => typeof value==='string' ? value : typeof value==='nu
 /** An ephemeral index of only bibliographic fields and saved document text.
  * No source references are returned, and changes require a fresh index.
  */
-export function createPaperLookup(papers) {
+export function createPaperLookup(papers,verified=new Map()) {
  if(!Array.isArray(papers))return [];
  return papers.filter(p=>p&&typeof p.id==='string'&&p.id&&typeof p.title==='string').map(p=>{
   const metadata=p.metadata&&typeof p.metadata==='object'?p.metadata:{};
   const savedText=typeof p.document?.text==='string'?p.document.text:'';
-  const values={title:p.title,authors:Array.isArray(metadata.authors)?metadata.authors.filter(a=>typeof a==='string').join(', '):'',year:scalarText(metadata.year),doi:metadata.doi,source:p.source,abstract:metadata.abstract,text:savedText};
+  const citation=verified.get(p.id);
+  const corrected=citation&&!citation.changed&&citation.paperId===p.id?
+    [citation.title,...citation.authors,citation.year,citation.doi].filter(Boolean).join(' '):'';
+  const values={title:p.title,corrected,authors:Array.isArray(metadata.authors)?metadata.authors.filter(a=>typeof a==='string').join(', '):'',year:scalarText(metadata.year),doi:metadata.doi,source:p.source,abstract:metadata.abstract,text:savedText};
   return {id:p.id,title:displayText(p.title),hasSavedText:!!savedText.trim(),recordKind:p.metadata?'metadata':'record',fields:Object.entries(values).map(([id,value])=>{const text=displayText(value);return {id,text,folded:folded(text)}}).filter(field=>field.text)};
  });
 }

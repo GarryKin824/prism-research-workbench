@@ -6,7 +6,7 @@ function pdfPreparedImport(p){
  return {title:base,source,document:{text,filename:base+'.extracted.txt',mime:'text/plain',byteLength:new TextEncoder().encode(text).length,...(p.pageSpans?{pdfText:{version:2,pages:m.pages,pagesRead:m.pagesRead,truncated:m.truncated,pageSpans:p.pageSpans}}:{})}};
 }
 // Optional experimental intake. The parser never receives Host services or storage.
-function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,onPrepared=null,onImported=null,onStaging=null,guided=false,createController=createPdfIntake}){
+function PdfIntakePanel({store,paper,visible=true,disabled=false,scopeToken='',onExport=null,onPrepared=null,onImported=null,onStaging=null,guided=false,createController=createPdfIntake}){
  const snapshot=React.useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot);
  const [enabled,setEnabled]=React.useState(false),[risk,setRisk]=React.useState(false),[ack,setAck]=React.useState(false),[busy,setBusy]=React.useState(false),[preview,setPreview]=React.useState(null),[message,setMessage]=React.useState(''),[outcome,setOutcome]=React.useState(null);
  const [progress,setProgress]=React.useState(null),[keepOriginal,setKeepOriginal]=React.useState(true);
@@ -16,6 +16,9 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
  const proposedTitle=React.useMemo(()=>studio&&preview?.payload.pageSpans?
    studioCore.suggestStudyCitation({text:preview.payload.text,pdfText:{pageSpans:preview.payload.pageSpans}})?.fields?.title:null,
    [studio,preview]);
+ React.useEffect(()=>{
+  if(studio&&!visible&&outcome?.persistence.saved&&outcome.originalSaved!==false&&!busy&&!queue&&!preview)setOutcome(null);
+ },[visible,studio,outcome,busy,queue,preview]);
  React.useLayoutEffect(()=>{onStaging?.(!!(queue||preview||busy))},[onStaging,queue,preview,busy]);
  React.useLayoutEffect(()=>{if(preview&&studio)reviewTitle.current?.focus()},[preview,studio]);
  function stage(file,local=false){
@@ -149,7 +152,7 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
     h('div',{className:'prism-actions'},guidedButton(attaching?'预览挂接':'导入正文',confirm,{primary:true,disabled:!ack||busy||disabled||(studio&&!paperTitle.trim())}))):null,
    outcome?h('div',{'data-testid':'pdf-import-outcome'},
     h('p',{role:'status'},outcome.persistence.saved?('正文已导入。'+(outcome.originalSaved===true?' PDF 原件已核对并保存在原件库。':outcome.originalSaved===false?' 原件未确认保存，请保留原文件并检查原件库。':'')):outcomeMessage(outcome.persistence)),
-    studio?h('p',{className:'prism-muted'},'在论文库选择「核对书目」，可从 PDF 首页补入作者、年份和 DOI。'):null,
+    studio&&outcome.persistence.saved?h('p',{className:'prism-muted'},'在论文库选择「核对书目」，可从 PDF 首页补入作者、年份和 DOI。'):null,
     studio?studioAction(prismUi.Plus,'再导入一篇',()=>setOutcome(null),{variant:'ghost',disabled:busy||disabled}):null,
     guidedHelp('导入详情',h(React.Fragment,null,details(outcome.payload),
      button('下载当前内存基础档案',()=>onExport(),typeof onExport!=='function')))):null,

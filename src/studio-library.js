@@ -120,7 +120,7 @@ function StudioPdfQueue({queue,confirm,busy,cancel,progress,disabled}) {
 function GuidedLibraryTask({desk,citation,active,onJump,paper,project,persistence,ready,blocked,canOpen,canPlan,planReady,onRead,onNavigate,onNew}) {
   if(!ready||blocked)return h('p',{role:'status'},blocked?'基础档案需要核对。请保留原始资料并检查存储状态。':'正在核对项目关系…');
   if(!paper)return null;
-  const doc=paper.document,pdf=doc?.pdfText,sample=paper.source?.includes(studioPublicPaper.sha256);
+  const doc=paper.document,pdf=doc?.pdfText,sample=readingEvidenceCore.pdfOriginalAtCapture(paper)?.sha256===studioPublicPaper.sha256;
   return h('section',{className:'studio-paper-summary','aria-label':'所选论文','data-testid':'workspace-current-task'},
     h('h3',null,studioIcon(prismUi.FileText,18),'当前论文'),
     h('h4',null,paper.title),
@@ -149,4 +149,27 @@ function StudioStudyExamples({onUse,disabled}) {
     h('ul',null,plans.map(({name,example},i)=>h('li',{key:name},h('button',{type:'button',variant:'ghost',
       title:'在目标末尾加入示例',disabled,onClick:()=>onUse(example)},studioIcon(icons[i],17),
       h('span',null,h('strong',null,name),h('small',null,example)))))));
+}
+
+// Keep paper identity stable even when a local bibliography revision is in use.
+function StudioPaperRow({paper,result,revision,desk}) {
+  const pdf=paper.document?.pdfText;
+  const saved=revision&&!revision.changed?revision:null;
+  const authors=(saved?.authors??paper.metadata?.authors??[]).filter(v=>typeof v==='string');
+  const revised=saved?.title!==result.title?saved?.title:'';
+  const year=saved?.year??paper.metadata?.year;
+  const source=readingEvidenceCore.pdfOriginalAtCapture(paper);
+  const example=source?.sha256===studioPublicPaper.sha256;
+  const label=[authors.length?authors[0]+(authors.length>1?' 等':''):example&&!saved?'Roon 等':'',
+    year||(example&&!saved?'2021':''),pdf?pdf.pages+' 页':result.hasSavedText?'文本':'仅书目',
+    revision?.changed?'书目待复核':saved?'书目第 '+saved.version+' 版':''].filter(Boolean).join(' · ');
+  const next=desk?.rows&&studioCore.nextDeskItem(desk.rows,paper.id);
+  return h(React.Fragment,null,
+    h('span',{className:'studio-paper-mark','aria-hidden':true,'data-file':pdf?'pdf':result.hasSavedText?'text':'bib'},
+      studioIcon(result.hasSavedText?prismUi.FileText:prismUi.BookMarked,18),
+      h('b',null,pdf?'PDF':result.hasSavedText?'TXT':'BIB')),
+    h('span',{className:'studio-paper-data'},
+      h('strong',null,result.title),
+      revised?h('span',{title:revised},revised):null,
+      h('small',null,label,next?h('span',{className:'studio-paper-event','data-state':next.kind},next.label):null)));
 }

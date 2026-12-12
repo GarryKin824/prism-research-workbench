@@ -8,6 +8,13 @@ export function createComparisonController({ store, storage, crypto = globalThis
     view: comparisonCore.comparisonView, pack: comparisonCore.exportComparison,
     confirm: comparisonCore.confirmRevision, exportCSV: comparisonCore.exportCSV,
   });
-  return { ...controller, prepare: (paperId, fields, expectedSource) =>
+  async function exportVisible(rows,columns) {
+    const selection=JSON.parse(JSON.stringify(rows)),requested=[...columns];
+    const snap=await controller.snapshot();
+    const result=comparisonCore.visibleComparisonCsv(snap.rows,selection,requested);
+    await snap.stable();
+    return result;
+  }
+  return { ...controller, exportVisible, prepare: (paperId, fields, expectedSource) =>
     prepare(paperId, expectedSource, { fields }, comparisonCore.prepareRevision) };
 }

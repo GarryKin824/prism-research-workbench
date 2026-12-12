@@ -372,3 +372,26 @@ export function exportReadingComparison(view, format) {
   }
   return sections.join('\n\n') + '\n';
 }
+
+// This view intentionally omits local IDs and filenames and obeys the selected
+// display mode. Full annotated records remain in the separate archival export.
+export function exportVisibleReading(view,{judgmentsOnly=false}={}) {
+  if(!view?.papers?.length||view.papers.some(g=>!g.readable||!g.excerpts.length))
+    fail('READING_COMPARISON_UNREADABLE');
+  const clean=s=>String(s??'').replace(/(?:file:\/\/|[A-Za-z]:[\\/]|\\\\[^\\\r\n]+\\|\/(?:Users|home|mnt|private|var|tmp)\/)[^\r\n]*/giu,'〔已隐藏本机路径〕');
+  const parts=[judgmentsOnly?'# 筛选后的研究者判断':'# 筛选后的摘录与判断'];
+  for(const paper of view.papers) {
+    parts.push('## '+literalMarkdownLabel(clean(paper.title)));
+    const cite=[(paper.authors??[]).join('、'),paper.year,paper.doi?'DOI '+paper.doi:''].filter(Boolean).join(' · ');
+    if(cite)parts.push(literalMarkdownLabel(clean(cite)));
+    for(const {record,sourceCheck} of paper.excerpts) {
+      if(judgmentsOnly&&!record.judgment.trim())fail('READING_COMPARISON_EMPTY_JUDGMENT');
+      if(record.judgment.trim())parts.push(literalMarkdownBlock(clean(record.judgment)));
+      if(!judgmentsOnly)parts.push('**原文摘录**',literalMarkdownBlock(clean(record.quote)));
+      if(sourceCheck?.status==='verified'&&sourceCheck.pages?.length)parts.push('PDF 文件内第 '+sourceCheck.pages.join('、')+' 页');
+      else if(sourceCheck?.status==='text-only')parts.push('正文字符 '+(record.source.start+1)+'–'+record.source.end);
+      else parts.push('出处待核对'+(sourceIssues[sourceCheck?.reason]?' · '+sourceIssues[sourceCheck.reason]:''));
+    }
+  }
+  return parts.join('\n\n')+'\n';
+}

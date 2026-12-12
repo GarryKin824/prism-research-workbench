@@ -436,7 +436,7 @@ function PrismButtonToolbar({ label, controls, actions, exportLabel, exports = [
   }
   function button(action, index) {
     const tabIndex = index === active ? 0 : -1;
-    return h('button', { key: action.label, type: 'button', 'aria-disabled': action.disabled || undefined,
+    return h('button', { key: action.key??action.label, type: 'button', 'aria-haspopup':action.dialog?'dialog':undefined, 'aria-disabled': action.disabled || undefined,
       'aria-pressed': action.pressed,
       onClick: action.disabled ? undefined : action.onClick, 'data-testid': action.id,
       tabIndex: nativeFocusGroup ? undefined : tabIndex,
@@ -450,8 +450,34 @@ function PrismButtonToolbar({ label, controls, actions, exportLabel, exports = [
       exports.map((action, index) => button(action, actions.length + index))) : null);
 }
 
-function PrismTableToolbar({ refresh, ...props }) {
-  return h(PrismButtonToolbar, { ...props, actions: [refresh] });
+function PrismTableToolbar({ refresh, compactExports = false, ...props }) {
+  if (!compactExports) return h(PrismButtonToolbar, { ...props, actions: [refresh] });
+  return h(StudioComparisonTools, { ...props, refresh });
+}
+
+function StudioComparisonTools({ refresh, label, controls, exportLabel, exports }) {
+  const host=React.useRef(null);
+  const [narrow,resize]=React.useState(false),[open,toggle]=React.useState(false);
+  React.useLayoutEffect(()=>{
+    const target=host.current;
+    const check=()=>{
+      if(target.clientWidth) resize(target.clientWidth<48*parseFloat(getComputedStyle(document.documentElement).fontSize));
+    };
+    check();
+    if(typeof ResizeObserver!=='function')return;
+    const watcher=new ResizeObserver(check);watcher.observe(target);
+    return ()=>watcher.disconnect();
+  },[]);
+  const picker={label:h(React.Fragment,null,studioIcon(prismUi.Download),'导出'),key:'export',
+    disabled:exports.every(item=>item.disabled),onClick:()=>toggle(true),dialog:true};
+  return h('div',{className:'studio-comparison-tools',ref:host},
+    h(PrismButtonToolbar,{label,controls,exportLabel,actions:narrow?[refresh,picker]:[refresh],exports:narrow?[]:exports}),
+    open?h(StudioDialog,{name:exportLabel,className:'studio-export-choices',onDismiss:()=>toggle(false)},
+      h('p',{className:'prism-muted'},'筛选导出只含当前显示范围。其他格式保留完整记录。'),
+      exports.map((action,i)=>studioAction(prismUi.Download,action.label,()=>{
+        if(action.disabled)return;
+        toggle(false);action.onClick();
+      },{key:action.label,disabled:action.disabled,className:i===0?'prism-primary':''}))):null);
 }
 
 function PrismTabStrip({ items, active, onSelect, label, prefix, panelPrefix, className, vertical=false, icons={} }) {
@@ -502,10 +528,10 @@ function GuidedResultTools({ items, active, onSelect, panes, actions }) {
   const tabPrefix = 'prism-result-tab-';
   const panelPrefix = 'prism-result-panel-';
   return h('section',{className:'prism-results-surface','aria-labelledby':'prism-results-heading'},
-    h('div',{className:'prism-view-heading'},
-      h('h2',{id:'prism-results-heading',tabIndex:-1,className:'prism-stage-heading','data-prism-stage-heading':''},'研究成果'),
+    h('div',{className:'studio-result-tools'},
+      h('h2',{id:'prism-results-heading',tabIndex:-1,className:'prism-stage-heading studio-results-label','data-prism-stage-heading':''},'研究成果'),
+      h(PrismTabStrip,{items,active,onSelect,label:'成果工具',prefix:tabPrefix,panelPrefix,className:'prism-results-tabs'}),
       actions),
-    h(PrismTabStrip,{items,active,onSelect,label:'成果工具',prefix:tabPrefix,panelPrefix,className:'prism-results-tabs'}),
     items.map(([id])=>h('section',{key:id,id:panelPrefix+id,role:'tabpanel',className:'prism-result-pane',
       'aria-labelledby':tabPrefix+id,hidden:active!==id,tabIndex:active===id&&id==='saved'?0:undefined},panes[id])));
 }

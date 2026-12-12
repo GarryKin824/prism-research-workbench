@@ -22,9 +22,9 @@ function studioCheckOptions(store,currentPapers,mount,operation) {
 const studySourceReasons={textChanged:'正文换版',originalChanged:'原件已变更',unconfirmed:'PDF 出处未确认',
   unbound:'摘录没有当时的原件指纹',missing:'缺少对应原件',noPage:'页码不确定',verificationFailed:'原件或正文未能复核'};
 function studioSourceLine(record,paper) {
-  if(!studioCore.studySourceMatches(record,paper))return '原件或正文版本待核对';
+  if(!paper||!studioCore.studySourceMatches(record,paper))return '原件或正文版本待核对';
   const pages=record.source.pdfOriginal?studioCore.sourcePages(record.source,paper.document?.pdfText):[];
-  return pages.length?'PDF 第 '+studioCore.pageListLabel(pages)+' 页 · 保存时的定位':
+  return pages.length?'PDF 文件内第 '+studioCore.pageListLabel(pages)+' 页 · 保存时的定位':
     '正文字符 '+(record.source.start+1)+'–'+record.source.end;
 }
 function StudioQuantityReview({draft}) {
@@ -278,4 +278,74 @@ function StudioClaimPrompts({draft}) {
   if(!hints.length)return null;
   return h('aside',{className:'studio-quantity-hints','aria-label':'判断核对提示'},
     hints.map(item=>h('p',{key:item.code},h('strong',null,item.label,'　'),item.action)));
+}
+
+function StudioExcerptAction({store,projectId,paper,currentPapers,record,question='',disabled=false}) {
+  const [current,set]=React.useState(null),[notice,report]=React.useState(null);
+  const [waiting,wait]=React.useState(false),running=React.useRef(null);
+  const scope={namespace:store.getStorageKey(),projectId,paperId:paper.id};
+  React.useEffect(()=>()=>{running.current=null},[paper.id,projectId]);
+  if(!projectId||!studioCore.studySourceMatches(record,paper))return null;
+  const begin=async event=>{
+    if(disabled||running.current)return;
+    event.currentTarget.focus({preventScroll:true});
+    const op={};running.current=op;report(null);wait(true);
+    try{
+      await readingEvidenceCore.verifyComparisonSource({scope,storage:store.annotationStorage,record,currentPapers});
+      const active=currentPapers().find(p=>p.id===paper.id);
+      if(!active||!studioCore.studySourceMatches(record,active))throw Error('STUDY_SOURCE_CHANGED');
+      if(op!==running.current)return;
+      const initial=studioCore.newStudyDraft({paper:active,question:question.length<=2500?question:''});
+      set({...initial,evidence:[record],judgment:record.judgment});
+    }catch{if(op===running.current)report({error:'这条摘录或正文已有变化，请重新读取。'})}
+    finally{if(op===running.current){running.current=null;wait(false)}}
+  };
+  return h(React.Fragment,null,
+    studioAction(prismUi.PencilLine,waiting?'正在核对…':'从摘录写判断',begin,{disabled:disabled||waiting,variant:'ghost','aria-haspopup':'dialog'}),
+    notice?h('p',{className:'prism-muted',role:notice.error?'alert':'status'},notice.error||notice.text):null,
+    current?h(StudioJudgmentEditor,{key:current.id,store,projectId,paper,currentPapers,initial:current,
+      onSaved:r=>{set(null);report({text:(r.draft.confirmed?'判断已采纳':'已保存待核判断')+'，可在「判断与写作」继续编辑。'})},
+      onDismiss:()=>{set(null);if(studioPending(store,projectId).some(d=>d.id===current.id))report({text:'草稿可在「判断与写作」接续。'})}}):null);
+}
+
+// Excerpts captured during a result check are private to that judgment until
+// the reader opts in. Reuse an existing selection instead of overwriting it.
+function StudioKeepEvidence({store,projectId,entry,draft,currentPapers,paper}) {
+  const [busy,wait]=React.useState(false),[notice,report]=React.useState(null);
+  const active=React.useRef(null),mount=React.useRef(null);
+  React.useEffect(()=>()=>active.current?.abort(),[]);
+  const save=async()=>{
+    if(active.current)return;
+    const op=new AbortController();active.current=op;wait(true);report(null);
+    const assertCurrent=()=>{
+      const p=currentPapers().find(r=>r.id===paper.id);
+      if(op.signal.aborted||!p||!studioCore.studySourceMatches(entry,p))throw Error('STUDY_SOURCE_CHANGED');
+      return p.document;
+    };
+    try{
+      assertCurrent();
+      const scope={namespace:store.getStorageKey(),projectId,paperId:paper.id};
+      const client=readingEvidenceCore.createReadingEvidence({scope,storage:store.annotationStorage,currentDocument:assertCurrent});
+      const same=r=>r.quote===entry.quote&&r.source.start===entry.source.start&&r.source.end===entry.source.end
+        &&r.source.sha256===entry.source.sha256&&r.source.pdfOriginal?.sha256===entry.source.pdfOriginal?.sha256;
+      const existing=(await client.read()).excerpts.find(same);
+      assertCurrent();
+      if(existing){report({text:'项目已有这处摘录，保留原有判断。'});return}
+      const [checked]=await studioCore.inspectJudgmentSources([{draft:{...draft,evidence:[entry]}}],
+        studioCheckOptions(store,currentPapers,mount.current,op));
+      if(!checked.ready)throw Error('STUDY_UNVERIFIED');
+      assertCurrent();
+      const {savedAt,...fields}=entry;
+      const written=await client.save({...fields,judgment:entry.judgment||draft.judgment});
+      if(!written.excerpts.some(same))throw Error('STUDY_SAVE_UNKNOWN');
+      report({text:'已保存到项目摘录，可在摘录对照和研究论证中选用。'});
+    }catch(e){
+      if(!op.signal.aborted)report({error:studyErrors[e.message]||'请先查看项目摘录。未确认写入，原判断保留。'});
+    }finally{if(!op.signal.aborted){wait(false);active.current=null}}
+  };
+  return h('div',{className:'studio-keep-source'},
+    h('div',{ref:mount,hidden:true}),
+    notice?h('small',{role:notice.error?'alert':'status'},notice.text||notice.error):
+      h(React.Fragment,null,studioAction(prismUi.Bookmark,busy?'正在核对…':'存为项目摘录',save,{disabled:busy,variant:'ghost'}),
+        h('small',null,'带上这段原文与',entry.judgment?'摘录原有判断':'本版判断','，方便对照和论证。')));
 }

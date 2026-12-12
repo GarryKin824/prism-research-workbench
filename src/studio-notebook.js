@@ -141,7 +141,7 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
         {key:i,'data-kind':b.style},b.text)))):null,
     h('div',{ref:mount,hidden:true}));
 }
-function StudioJudgmentDetail({row,store,history,paper,resolve,currentPapers,onEdit,onDismiss}) {
+function StudioJudgmentDetail({row,store,projectId,history,paper,resolve,currentPapers,onEdit,onDismiss}) {
   const [version,change]=React.useState(row.revision);
   const {draft,revision,savedAt}=history.find(r=>r.revision===version)??row;
   const [original,set]=React.useState(null);
@@ -167,7 +167,10 @@ function StudioJudgmentDetail({row,store,history,paper,resolve,currentPapers,onE
     h('dl',{className:'studio-measure-list'},Object.entries(draft.measure).filter(([,v])=>v).map(([k,v])=>
       h(React.Fragment,{key:k},h('dt',null,studioCore.MEASURES[k]),h('dd',null,v)))),
     h('h4',null,'原文依据'),
-    draft.evidence.map(e=>h(StudioExcerptOption,{key:e.id,paper,entry:e,note:studioCore.sourceNote(draft,e.id),onView:(page,mode,position)=>set({page,mode,position})})),
+    draft.evidence.map(e=>h('div',{key:e.id+':'+version},
+      h(StudioExcerptOption,{paper,entry:e,note:studioCore.sourceNote(draft,e.id),onView:(page,mode,position)=>set({page,mode,position})}),
+      draft.confirmed&&revision===row.revision&&studioCore.studySourceMatches(e,paper)?
+        h(StudioKeepEvidence,{store,projectId,paper,entry:e,draft,currentPapers}):null)),
     original?h(StudioOriginal,{store,paper,currentPapers,firstPage:original.page,initialView:original.mode,position:original.position,
       onDismiss:()=>set(null),claim:draft.judgment,returnLabel:'返回判断'}):null);
 }
@@ -286,7 +289,7 @@ function StudioNotebook({store,deskJump,finishDeskJump,project,paper,papers,acti
       }))):null,
     snapshot&&dialog?.kind==='edit'?h(StudioJudgmentEditor,{key:dialog.draft.id,store,projectId,initial:dialog.draft,
       paper:visible(dialog.draft.paperId),currentPapers,resolve:snapshot.resolve,onDismiss:()=>done(),onSaved:done}):null,
-    snapshot&&dialog?.kind==='detail'?h(StudioJudgmentDetail,{store,resolve:snapshot.resolve,history:snapshot.book.versions.filter(v=>v.draft.id===dialog.row.draft.id),
+    snapshot&&dialog?.kind==='detail'?h(StudioJudgmentDetail,{store,projectId,resolve:snapshot.resolve,history:snapshot.book.versions.filter(v=>v.draft.id===dialog.row.draft.id),
       row:dialog.row,paper:visible(dialog.row.draft.paperId),currentPapers,onEdit:()=>edit(dialog.row),onDismiss:()=>open(null)}):null,
     snapshot&&dialog?.kind==='compare'?h(StudioStudyComparison,{rows:selection,onDismiss:()=>open(null)}):null,
     snapshot&&dialog?.kind==='share'?h(StudioShare,{store,project,resolve:snapshot.resolve,book:snapshot.book,

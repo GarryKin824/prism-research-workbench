@@ -33,14 +33,19 @@ function ComparisonPanel({store,disabled=false,guided=false,active=false,library
   });
  }
  function evidence(field,index,key,value){updateFields(fields=>{fields[field].evidence[index][key]=value})}
- function download(format){
+ function download(format,visibleOnly=false){
+  if(composing.current||!info||busy||visibleOnly&&!rows.length)return;
   return panel.run('export',async current=>{
    setDownloadMessage('');
-   const raw=await controller.exportData(format);
+   let raw;
+   try{raw=visibleOnly?await controller.exportVisible(rows,columns):await controller.exportData(format)}
+   catch(e){if(!current())return;if(/PREVIEW_EXPIRED|CONFLICT|STALE/u.test(e.message)){
+     setDownloadMessage('对照资料已变化。请先刷新对照表，重新核对导出范围。');return;
+   }throw e}
    if(!current())return;
    const u=URL.createObjectURL(new Blob([raw],{type:format==='csv'?'text/csv;charset=utf-8':'application/json'})),a=document.createElement('a');
-   a.href=u;a.download='PRISM-paper-comparison.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
-   setDownloadMessage('已请求下载全部论文对照 '+format.toUpperCase()+'。');
+   a.href=u;a.download=visibleOnly?'PRISM-筛选后的论文对照.csv':'PRISM-paper-comparison.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+   setDownloadMessage(visibleOnly?'已请求下载筛选范围内的 '+rows.length+' 篇论文、'+columns.length+' 个字段和对应引文。':'已请求下载全部论文对照 '+format.toUpperCase()+'。');
   });
  }
  if(disabled)return null;
@@ -57,6 +62,7 @@ function ComparisonPanel({store,disabled=false,guided=false,active=false,library
   h('p',null,'原文哈希为已有档案引用，不是本次重新读取 PDF。来源变化会标记旧版本失效；旧历史保留，不会静默迁移为新版证据。'));
  const refresh={label:'刷新论文对照表',disabled:busy||!!recovery,onClick:panel.refresh};
  const exports=[
+  {label:'导出筛选 CSV · '+rows.length+' 篇 · '+columns.length+' 项',disabled:refresh.disabled||!info||!rows.length,onClick:()=>download('csv',true)},
   {label:'导出完整对照审计 JSON',disabled:refresh.disabled||!info,onClick:()=>download('json')},
   {label:'导出全部当前对照 CSV',disabled:refresh.disabled||!info,onClick:()=>download('csv')},
  ];
@@ -117,7 +123,7 @@ function ComparisonPanel({store,disabled=false,guided=false,active=false,library
  return h('section',{'data-testid':'comparison-center',style:guided?undefined:{...box,marginBottom:20}},
   guided?h('p',{className:'prism-muted'},'共享论文库 · 人工记录'):h('h2',null,'论文横向对照表'),
   !guided?sourceHelp:null,!withLock?h('p',{role:'alert'},'缺少 Web Locks：仅可查看和导出，不能写入。'):null,
-  guided?h(PrismTableToolbar,{label:'论文对照操作',controls:rows.length?tableId:undefined,refresh,exportLabel:'完整对照导出',exports}):
+  guided?h(PrismTableToolbar,{compactExports:true,label:'论文对照操作',controls:rows.length?tableId:undefined,refresh,exportLabel:'选择对照导出范围',exports}):
    h('button',{style:secondary,disabled:refresh.disabled,onClick:refresh.onClick},refresh.label),
   guided?h('p',{className:'prism-table-note',role:'status'},downloadMessage):null,
   filters,h(AnnotationWriteStatus,{notice,recovery}),
@@ -128,7 +134,7 @@ function ComparisonPanel({store,disabled=false,guided=false,active=false,library
  preview?h('div',{'data-testid':'comparison-preview'},h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:360,overflow:'auto'}},JSON.stringify(preview,null,2)),h('button',{style:btn,disabled:editLocked,onClick:panel.save},'确认保存对照（不代表已验证）'),h('button',{style:secondary,disabled:busy,onClick:panel.cancelPreview},'取消对照预览')):null,
  !guided?exports.map(action=>h('button',{key:action.label,style:secondary,disabled:action.disabled,onClick:action.onClick},action.label)):null,
  guided?guidedHelp('来源与版本说明',sourceHelp):null,
- h('p',{className:guided?'prism-table-note':undefined},guided?'JSON 包含全部论文、字段、证据和版本。CSV 包含全部论文的当前对照。':'导出包含当前档案全部对照，不受显示筛选影响。CSV 是可读视图，不替代保留版本和证据的 JSON；请核对后自行分享。'),
+ h('p',{className:guided?'prism-table-note':undefined},guided?'筛选 CSV 仅含显示的论文、字段与对应引文。全部 CSV 包含所有论文，完整 JSON 还含历次版本。':'筛选 CSV 遵循当前显示范围，全部 CSV 和完整 JSON 不受筛选影响。JSON 保留版本和证据。'),
  h('details',null,h('summary',null,'不可覆盖的对照版本历史'),
   h('pre',{style:{whiteSpace:'pre-wrap',maxHeight:300,overflow:'auto'}},JSON.stringify(info?.state,null,2))));
 }

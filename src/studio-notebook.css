@@ -240,3 +240,75 @@
 .prism-shell .studio-frame .studio-quantity-hints p { margin:0; }
 .prism-shell .studio-frame .studio-quantity-hints p + p { margin-block-start:.5rem; }
 .prism-shell .studio-frame .studio-computed p { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; margin:0; }
+
+/* Keep result tabs and their two context actions on the same line. */
+.prism-shell .studio-frame .studio-result-tools {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.75rem; align-items:center;
+  border-block-end:var(--studio-border); margin-block-start:-.25rem; min-inline-size:0;
+}
+.prism-shell .studio-frame .studio-result-tools .studio-results-label {
+  position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; padding:0; margin:0;
+}
+.prism-shell .studio-frame .studio-result-tools .prism-results-tabs {
+  margin:0; flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin;
+  border:0; min-inline-size:0; scroll-padding-inline:.5rem;
+}
+.prism-shell .studio-frame .studio-result-tools .prism-step { flex:0 0 auto; }
+.prism-shell .studio-frame .studio-result-tools .prism-view-actions { display:flex; gap:.15rem; flex-wrap:nowrap; margin:0; padding-block-end:.25rem; }
+.prism-shell .studio-frame .studio-result-tools .prism-view-actions button { padding-inline:.5rem; font-size:.8125rem; color:var(--prism-muted); }
+.prism-shell .studio-frame .studio-keep-source { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-block:.25rem .875rem; }
+.prism-shell .studio-frame .studio-argument-top { margin-block:.25rem 1.25rem; }
+.prism-shell .studio-frame .prism-argument h3 { font-size:1.0625rem; }
+.prism-shell .studio-frame .studio-argument-start { display:grid; grid-template-columns:minmax(0,1fr); gap:1.75rem; }
+.prism-shell .studio-frame .studio-argument-start h4 { font-size:.9rem; margin:0 0 .75rem; }
+.prism-shell .studio-frame .studio-argument-start :is(section,li,ul,article,span,div) { min-inline-size:0; }
+.prism-shell .studio-frame .studio-argument-seed { border-block-start:var(--studio-border); padding-block:1.125rem; }
+.prism-shell .studio-frame .studio-argument-seed strong { display:block; font-size:1.0625rem; }
+.prism-shell .studio-frame .studio-argument-start small { display:block; line-height:1.55; margin-block-start:.35rem; }
+.prism-shell .studio-frame .studio-argument-seed ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); list-style:none; gap:1rem; padding:0; margin:1rem 0 0; }
+.prism-shell .studio-frame .studio-argument-seed li { border-inline-start:.16rem solid var(--prism-accent); padding:.25rem .75rem; overflow-wrap:anywhere; }
+.prism-shell .studio-frame .studio-argument-seed li span,.prism-shell .studio-frame .studio-argument-row span span {
+  display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; color:var(--prism-text); line-height:1.7;
+}
+.prism-shell .studio-frame .studio-argument-start button.studio-argument-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:baseline;
+  text-align:start; gap:.75rem; inline-size:100%; white-space:normal; block-size:auto; padding:1rem .5rem; border-block-start:var(--studio-border); }
+.prism-shell .studio-frame .studio-argument-empty { padding:1.25rem; background:var(--studio-paper); display:grid; grid-template-columns:auto minmax(0,1fr); gap:1rem; border-radius:.625rem; }
+.prism-shell .studio-frame .studio-argument-empty svg { color:var(--prism-accent); }
+.prism-shell .studio-frame .studio-argument-empty h4 { margin:0; font-size:1rem; }
+.prism-shell .studio-frame .studio-argument-empty p { color:var(--prism-muted); margin:.35rem 0 1rem; }
+.prism-shell .studio-frame .prism-argument-grid { gap:1.25rem 1.75rem; }
+.prism-shell .studio-frame .prism-argument-grid textarea { min-block-size:5.25rem; resize:vertical; }
+.prism-shell .studio-frame .prism-argument-grid textarea[name=conclusion] { min-block-size:9.5rem; }
+.prism-shell .studio-frame .prism-argument-grid label { margin-block-end:1rem; }
+.prism-shell .studio-frame .prism-argument-grid section h3 { margin-block:0 .75rem; }
+.prism-shell .studio-frame .prism-argument .prism-argument-link { padding-block:1rem; }
+.prism-shell .studio-frame .prism-argument-link .prism-reading-quote { padding:.75rem; background:var(--studio-paper); border-inline-start:.15rem solid var(--prism-accent); margin:.5rem 0; }
+.prism-shell .studio-frame .studio-argument-revision { align-items:end; gap:1rem; }
+@container prism-content (max-width:60rem) {
+  .prism-shell .studio-frame .studio-result-tools .prism-view-actions button span { display:none; }
+  .prism-shell .studio-frame .studio-result-tools .prism-view-actions button { inline-size:2.35rem; padding:.35rem; }
+}
+@container prism-content (max-width:40rem) {
+  .prism-shell .studio-frame .studio-result-tools { gap:.25rem; }
+  .prism-shell .studio-frame .studio-result-tools .prism-results-tabs { gap:.625rem; }
+  .prism-shell .studio-frame .studio-result-tools .prism-view-actions { border-inline-start:var(--studio-border); padding-inline-start:.125rem; }
+  .prism-shell .studio-frame .studio-argument-seed .studio-index-head { gap:.75rem; }
+  .prism-shell .studio-frame .studio-argument-empty { grid-template-columns:minmax(0,1fr); padding:1rem; gap:.375rem; }
+}
+@media (any-pointer:coarse) {
+  .prism-shell .studio-frame .studio-result-tools .prism-view-actions button { min-inline-size:3rem; min-block-size:3rem; }
+}
+.prism-shell .studio-frame .studio-comparison-tools { min-inline-size:0; inline-size:100%; }
+.prism-shell .studio-frame .studio-export-choices { inline-size:min(25rem,92vi); }
+.prism-shell .studio-frame .studio-export-choices .studio-dialog-body { display:grid; gap:.75rem; grid-template-columns:minmax(0,1fr); }
+.prism-shell .studio-frame .studio-export-choices p { margin:0; }
+.prism-shell .studio-frame .studio-export-choices button { padding:.75rem; block-size:auto; white-space:normal; }
+.prism-shell .studio-frame .prism-evidence-comparison [role=status]:empty,
+.prism-shell .studio-frame .prism-evidence-comparison [role=alert]:empty { display:none; }
+.prism-shell .studio-frame .studio-picked-papers:not([open]) { margin-block-end:.25rem; }
+.prism-shell .studio-frame .prism-evidence-comparison .prism-reading-record blockquote { font-size:.925rem; line-height:1.7; }
+@container prism-content (max-width:48rem) {
+ .prism-shell .studio-frame .prism-evidence-comparison .studio-comparison-tools .prism-table-toolbar { display:flex; margin-block:.25rem .5rem; gap:.5rem; }
+ .prism-shell .studio-frame .prism-evidence-comparison .prism-evidence-filters { gap:.5rem; }
+ .prism-shell .studio-frame .prism-evidence-comparison .prism-table-note { font-size:.8125rem; }
+}

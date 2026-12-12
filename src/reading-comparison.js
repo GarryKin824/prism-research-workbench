@@ -160,7 +160,7 @@ function ReadingSourceDialog({ paper, record: initial, store, projectId, current
     h('div', { ref: pdfHost, hidden: true }));
 }
 
-function ReadingComparison({ store, projectId, scopeToken, libraryRevision, papers, currentPapers, active, ready }) {
+function ReadingComparison({ store, projectQuestion, projectId, scopeToken, libraryRevision, papers, currentPapers, active, ready }) {
   const namespace = store.getStorageKey();
   const tableId = 'prism-reading-comparison' + React.useId();
   const [selected, setSelected] = React.useState([]);
@@ -297,8 +297,8 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
     }, '已保存摘录或正文来源已变化。请重新读取对照。');
   }
 
-  function output(format, target = null) {
-    if (!view || !target && !canExport) return;
+  function output(format, target = null, visibleOnly = false) {
+    if (!view || !target && !canExport || visibleOnly && (!shownCount || composing.current)) return;
     return run(async (valid, signal) => {
       const latestData = await readSelection();
       if (!valid()) return;
@@ -310,7 +310,9 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
       const requested = target ? { ...latestData, papers: latestData.papers
         .filter(group => group.paperId === target.paperId)
         .map(group => ({ ...group, excerpts: group.excerpts.filter(item => item.record.id === target.excerptId) })),
-      } : latestData;
+      } : visibleOnly ? { ...latestData, papers: latestData.papers.map(group => ({
+        ...group, excerpts: entries(group),
+      })).filter(group => group.excerpts.length) } : latestData;
       const checked = await readingEvidenceCore.checkReadingSources(requested, {
         currentPapers, isCurrent: valid,
         readPdfMap: (paper, reference) => inspectReadingPdf({ store, mount: pdfExportHost.current,
@@ -321,6 +323,13 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
       if (JSON.stringify(readBack) !== JSON.stringify(latestData)) {
         accept(readBack);
         setNotice({ status: '已刷新摘录和出处状态。核对后可再次导出。' });
+        return;
+      }
+      if (visibleOnly) {
+        const file = readingEvidenceCore.exportVisibleReading(checked, { judgmentsOnly: mode === 'judgment' });
+        downloadReadingData(file, 'PRISM-筛选后的摘录.md', 'text/markdown;charset=utf-8');
+        setNotice({ status: '已请求下载本次选择的 ' + checked.papers.length + ' 篇论文、' + shownCount + ' 条'
+          + (mode === 'judgment' ? '判断，未附摘录原文。' : '摘录与判断。') });
         return;
       }
       const file = readingEvidenceCore.exportReadingComparison(checked, format);
@@ -352,6 +361,7 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
       && [group.title, record.quote, record.judgment].some(value => value.toLowerCase().includes(term)));
   }
 
+  const shownCount = view?.papers.reduce((sum, group) => sum + entries(group).length, 0) ?? 0;
   function evidenceCell(group) {
     if (!group.readable) return h('p', { role: 'alert' }, '无法读取此篇摘录。全部导出已暂停。');
     if (!group.excerpts.length) return h('p', { className: 'prism-muted' }, '暂无已保存摘录。');
@@ -360,13 +370,17 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
     return visible.map(({ record, location }) => h('article', {
       key: record.id, className: 'prism-reading-record', 'data-testid': 'comparison-reading-excerpt',
     },
-      h('small', { className: 'prism-muted' }, readingSourceLabel(record)),
+      h('small', { className: 'prism-muted', title: readingSourceLabel(record) },
+        record.source.pdfOriginal ? studioSourceLine(record,available.get(group.paperId)) : readingSourceLabel(record)),
       mode === 'all' ? h('blockquote', { className: 'prism-reading-quote' }, record.quote) : null,
       record.judgment ? h(React.Fragment, null,
         h('strong', null, '研究者判断'), h(ResearchContent, { text: record.judgment, showRawToggle: false })) : null,
       h('button', { type: 'button', 'aria-disabled': busy || !active || undefined,
         'aria-label': '复制研究稿引用 ' + labelFor(group.title, group.paperId) + ' · 字符 ' + (record.source.start + 1),
         onClick: () => output('md', { paperId: group.paperId, excerptId: record.id }) }, '复制研究稿引用'),
+      active && projectId && location === 'current' && available.has(group.paperId)
+        ? h(StudioExcerptAction, { store, projectId, paper: available.get(group.paperId), currentPapers,
+          record, question: projectQuestion, disabled: busy }) : null,
       location === 'current'
         ? h('button', { type: 'button', 'aria-disabled': busy || !active || undefined,
           'aria-label': '核对原文 ' + labelFor(group.title, group.paperId) + ' · 字符 ' + (record.source.start + 1),
@@ -377,7 +391,7 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
   }
 
   return h('section', { className: 'prism-evidence-comparison', 'data-testid': 'reading-comparison' },
-    h('p', { className: 'prism-muted' }, projectId ? '当前项目 · 已保存摘录' : '共享论文库 · 已保存摘录'),
+    view ? null : h('p', { className: 'prism-muted' }, projectId ? '当前项目 · 已保存摘录' : '共享论文库 · 已保存摘录'),
     !ready ? h('p', { role: 'status' }, '当前论文范围等待核验。')
       : papers.length < 2 ? h('p', { className: 'prism-muted' }, '当前范围至少有两篇论文时可以对照。')
         : guidedHelp('选择文献（' + selected.length + ' 篇）',
@@ -386,15 +400,17 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
             papers.map(paper => h('label', { key: paper.id },
               h('input', { type: 'checkbox', checked: selected.includes(paper.id), onChange: event =>
                 changeSelection(event.target.checked ? [...selected, paper.id] : selected.filter(id => id !== paper.id)) }),
-              h('span', null, labelFor(paper.title, paper.id))))), { open: true }),
+              h('span', null, labelFor(paper.title, paper.id))))), { open: !view, className:'prism-format-help studio-picked-papers' }),
     lost.length ? h('div', null,
       h('p', { role: 'alert' }, lost.length + ' 篇已选论文不在当前范围。'),
       guidedButton('移除不可用选项', () => changeSelection(selected.filter(id => available.has(id))), { disabled: busy })) : null,
     h(PrismTableToolbar, {
-      label: '摘录对照操作', controls: view ? tableId : undefined,
+      compactExports: true, label: '摘录对照操作', controls: view ? tableId : undefined,
       refresh: { label: '读取对照', disabled: !active || busy || !canRead, onClick: load },
-      exportLabel: '所选论文完整摘录',
+      exportLabel: '选择摘录导出范围',
       exports: [
+        { label: '导出筛选 Markdown · ' + shownCount + ' 条' + (mode === 'judgment' ? '判断' : '摘录'),
+          disabled: !active || busy || !canExport || !shownCount, onClick: () => output('md', null, true) },
         { label: '导出引用 Markdown', disabled: !active || busy || !canExport, onClick: () => output('md') },
         { label: '导出完整 JSON', disabled: !active || busy || !canExport, onClick: () => output('json') },
       ],
@@ -421,8 +437,8 @@ function ReadingComparison({ store, projectId, scopeToken, libraryRevision, pape
           h('option', { value: 'all' }, '全部'), h('option', { value: 'current' }, '当前正文可定位'),
           h('option', { value: 'unavailable' }, '待核出处')))),
       h('p', { className: 'prism-table-note', role: 'status' },
-        '显示 ' + view.papers.reduce((total, paper) => total + entries(paper).length, 0)
-        + ' 条 · 导出包含所选论文的全部已保存摘录'),
+        '显示 ' + shownCount + ' / ' + count + ' 条 · 筛选导出' + (mode === 'judgment' ? '不附引文' : '含所见引文')
+        + '，其余格式含全部摘录。'),
       h(PrismResearchTable, {
         id: tableId, caption: '文献摘录对照', sourceHeading: '内容', scrollHint: '左右滚动可看其余论文。',
         headers: view.papers.map(group => {

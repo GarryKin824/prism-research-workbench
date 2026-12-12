@@ -27,3 +27,26 @@ export async function loadComparison(raw,{namespace},c=globalThis.crypto){const 
 export async function importComparison(raw,c=globalThis.crypto){const s=await parse(raw,c);s.readOnly=true;return s}
 function csvCell(value){let s=String(value??'');if(/^[\s\uFEFF]*[=+\-@]/u.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 export async function exportCSV(input,{sources=[]}={},c=globalThis.crypto){const s=clone(input),ss=clone(sources);await validateComparison(s,c);const headers=['namespace','paperId','title','documentSha256','snapshotSha256','revisionSha256','stale','sourceObserved','authority',...FIELDS.flatMap(k=>[k+'.status',k+'.text',k+'.evidence'])],rows=viewRows(s,ss).map(r=>[r.source.namespace,r.paperId,r.source.title,r.source.documentSha256,r.source.snapshotSha256,r.revisionSha256,r.stale,r.sourceObserved,'none',...FIELDS.flatMap(k=>[r.fields[k].status,r.fields[k].text,JSON.stringify(r.fields[k].evidence)])]);return '\uFEFF'+[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n'}
+
+// A reader-facing CSV contains precisely the displayed papers and columns,
+// in the displayed order. Only the original full export carries ledger IDs.
+export function visibleComparisonCsv(snapshot,selection,columns) {
+  if(!Array.isArray(selection)||!selection.length||new Set(selection.map(r=>r.paperId)).size!==selection.length
+     ||!Array.isArray(columns)||!columns.length||!columns.every(k=>FIELDS.includes(k))
+     ||new Set(columns).size!==columns.length)fail('COMPARISON_SELECTION');
+  const labels={researchQuestion:'研究问题',data:'数据',sample:'样本',method:'方法',findings:'发现',limitations:'限制',availability:'可用性'};
+  const statuses={manual:'研究者填写',ai_unverified:'AI 待验证',unknown:'未知'};
+  const exact=new Map(snapshot.map(r=>[r.paperId,r]));
+  const header=['论文','来源状态',...columns.flatMap(k=>[labels[k],labels[k]+' · 录入方式',labels[k]+' · 原文依据'])];
+  const lines=selection.map(before=>{
+    const row=exact.get(before.paperId);
+    if(!row||JSON.stringify(row)!==JSON.stringify(before))fail('COMPARISON_PREVIEW_EXPIRED');
+    return [row.source.title,row.missing?'论文缺失':row.stale?'来源已变化':'来源记录一致',
+      ...columns.flatMap(k=>{
+        const field=row.fields[k];
+        return [field.text,statuses[field.status],field.evidence.map(e=>[e.sourceLabel,e.locator,e.quote].join(' · ')).join('\n')];
+      })];
+  });
+  const local=s=>s.replace(/(?:file:\/\/|[A-Za-z]:[\\/]|\\\\[^\\\r\n]+\\|\/(?:Users|home|mnt|private|var|tmp)\/)[^\r\n]*/giu,'〔已隐藏本机路径〕');
+  return '\uFEFF'+[header,...lines].map(line=>line.map(s=>csvCell(local(s))).join(',')).join('\r\n')+'\r\n';
+}

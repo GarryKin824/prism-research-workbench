@@ -117,7 +117,7 @@ async function inspectReadingPdf({ store, mount, currentPapers, paper, reference
   }
 }
 
-function PaperReader({ store, scope, paper, currentDocument, currentPapers, draftMemory, onExit }) {
+function PaperReader({ store, projectQuestion, scope, paper, currentDocument, currentPapers, draftMemory, onExit }) {
   const source = paper.document;
   const pdfIndex=source?.pdfText;
   const [readingPage,choosePage]=React.useState(()=>studioReadingPage(store,paper));
@@ -400,9 +400,10 @@ function PaperReader({ store, scope, paper, currentDocument, currentPapers, draf
           ledger?.excerpts.slice().reverse().map(item => {
             const context = readingEvidenceCore.readingSourceContext(item, source);
             return h('article', { key: item.id, className: 'prism-reading-record', 'data-testid': 'reading-excerpt' },
-              h('small', { className: 'prism-muted' }, readingSourceLabel(item), context ? '' : ' · 历史来源'),
+              h('small', { className: 'prism-muted', title: readingSourceLabel(item) }, item.source.pdfOriginal ? studioSourceLine(item,paper) : readingSourceLabel(item), context ? '' : ' · 历史来源'),
               h('blockquote', { className: 'prism-reading-quote' }, item.quote),
               item.judgment ? h(ResearchContent, { text: item.judgment, showRawToggle: false }) : null,
+              scope.projectId&&context?h(StudioExcerptAction,{store,paper,currentPapers,projectId:scope.projectId,record:item,question:projectQuestion}):null,
               guidedHelp('核对出处', h(React.Fragment, null,
                 context ? h('pre', { className: 'prism-reading-context' }, context.before, h('mark', null, context.match), context.after)
                   : h('p', null, '当前正文找不到这份原文版本。'),
