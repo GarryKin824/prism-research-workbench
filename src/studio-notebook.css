@@ -178,3 +178,22 @@
   .prism-shell .studio-frame .studio-note-rows .studio-actions { grid-column:2; }
   .prism-shell .studio-frame .studio-reading-copy { padding:1rem; }
 }
+
+.prism-shell .studio-frame .studio-archive-read { border-block:var(--studio-border); padding-block:1.25rem; display:grid; gap:.75rem; }
+.prism-shell .studio-frame .studio-archive-read :is(h3,h4,p) { margin:0; }
+.prism-shell .studio-frame .studio-archive-read .studio-answer { margin:0; }
+.prism-shell .studio-frame .studio-archive-read label[data-slot=label] { display:grid; gap:.5rem; }
+.prism-shell .studio-frame .studio-archive-read > label select, .prism-shell .studio-frame .studio-archive-original input[type=file] { inline-size:100%; min-inline-size:0; max-inline-size:100%; }
+.prism-shell .studio-frame .studio-archive-original { display:grid; gap:.5rem; background:var(--studio-paper); padding:.75rem 1rem; border-radius:var(--studio-radius); }
+.prism-shell .studio-frame [data-testid=portable-backup-preview] { display:grid; min-inline-size:0; margin-block-start:.75rem; }
+.prism-shell .studio-frame [data-testid=portable-backup-preview] pre { white-space:pre-wrap; max-block-size:20rem; overflow:auto; }
+
+.prism-shell .studio-frame .studio-history { margin-block:.375rem 1rem; padding-inline:.25rem; min-inline-size:0; }
+.prism-shell .studio-frame .studio-history > .studio-archive-choose {
+  display:grid; max-inline-size:32rem; gap:.5rem; margin-block:1rem;
+}
+.prism-shell .studio-frame .studio-history > button { margin-block:.375rem; }
+.prism-shell .studio-frame .studio-history input[type=file]::file-selector-button {
+  color:var(--prism-ink); background:var(--prism-panel); border:var(--studio-border); border-radius:.375rem;
+  padding:.375rem .625rem; cursor:pointer; font:inherit; margin-inline-end:.625rem;
+}

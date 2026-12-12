@@ -42,7 +42,7 @@ function rememberReadingPage(store,paper,page) {
   try{if(paper.document?.pdfText)localStorage.setItem(store.getStorageKey()+':reading-page:'+paper.document.sha256,String(page))}catch{}
 }
 function StudioOriginal({store,paper,currentPapers,firstPage,onDismiss,onCapture,captureLabel='加入依据',
-  direct=null,range=null,position=null,claim='',onRemember,initialView='tables',initialQuery='',returnLabel='返回'}) {
+  direct=null,range=null,position=null,archiveFile=null,claim='',onRemember,initialView='tables',initialQuery='',returnLabel='返回'}) {
   const doc=paper.document;
   const host=React.useRef(null),pane=React.useRef(null),side=React.useRef(null),source=React.useRef(null);
   const [page,setPage]=React.useState(firstPage);
@@ -86,7 +86,7 @@ function StudioOriginal({store,paper,currentPapers,firstPage,onDismiss,onCapture
         reference=readingEvidenceCore.pdfSourceReference(paper);
         if(!reference||!index) throw Error('NO_INDEX');
         const result=await inspectReadingPdf({store,mount:host.current,currentPapers:()=>callbacks.current.currentPapers(),paper,
-          reference,isCurrent:active,signal:operation.signal,range:{page,viewPage:true}});
+          reference,isCurrent:active,signal:operation.signal,archiveFile,range:{page,viewPage:true}});
         const eq=(a,b)=>a?.page===b?.page&&a?.start===b?.start&&a?.end===b?.end;
         if (result.pageSpans.length!==index.pageSpans.length||result.pageSpans.some((a,i)=>!eq(a,index.pageSpans[i]))) throw Error('PDF_SOURCE_MISMATCH');
         if(active())setState({page,hash:doc.sha256,image:result.pageImage,name:reference.filename});
@@ -96,7 +96,7 @@ function StudioOriginal({store,paper,currentPapers,firstPage,onDismiss,onCapture
       }
     })();
     return ()=>operation.abort();
-  },[page,retry,store,doc.sha256,paper.id]);
+  },[page,retry,store,doc.sha256,paper.id,archiveFile]);
   const selectLine=row=>{
     setSelected(row);setMessage('');
     if (pane.current&&image?.layout) {

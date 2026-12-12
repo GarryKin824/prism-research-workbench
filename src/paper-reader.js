@@ -72,11 +72,11 @@ function readingSourceLabel(item) {
   return item.source.filename + ' · 字符 ' + (item.source.start + 1) + '–' + item.source.end;
 }
 
-async function inspectReadingPdf({ store, mount, currentPapers, paper, reference, isCurrent, signal, range }) {
+async function inspectReadingPdf({ store, mount, currentPapers, paper, reference, isCurrent, signal, range, archiveFile }) {
   const namespace = store.getStorageKey();
   const revision = store.getSnapshot().revision;
   const context = { namespace, revision, selectedPaperId: paper.id };
-  const vault = createPdfOriginalVaultController({ namespace });
+  const vault = archiveFile?null:createPdfOriginalVaultController({ namespace });
   let parser;
   function currentDocument() {
     if (!isCurrent() || signal.aborted) throw Error('PDF_CANCELLED');
@@ -88,16 +88,23 @@ async function inspectReadingPdf({ store, mount, currentPapers, paper, reference
     return fresh.document;
   }
   const current = () => { try { currentDocument(); return true; } catch { return false; } };
-  function close() { parser?.destroy(); vault.close(); }
+  function close() { parser?.destroy(); vault?.close(); }
   signal.addEventListener('abort', close, { once: true });
   try {
     currentDocument();
-    const original = await vault.exportOriginal(reference.pdfSha256, { isCurrent: current, allowCreate: false });
-    currentDocument();
-    if (!original.ok) throw Error(original.code);
-    if (original.sha256 !== reference.pdfSha256 || original.size !== reference.byteLength) throw Error('PDF_SOURCE_MISMATCH');
+    let file;
+    if(archiveFile){
+      if(!range?.viewPage||archiveFile.size!==reference.byteLength)throw Error('PDF_SOURCE_MISMATCH');
+      // The parser independently checks both the file and the exact archived text digest.
+      file=new File([archiveFile],reference.filename,{type:'application/pdf'});
+    }else{
+      const original = await vault.exportOriginal(reference.pdfSha256, { isCurrent: current, allowCreate: false });
+      currentDocument();
+      if (!original.ok) throw Error(original.code);
+      if (original.sha256 !== reference.pdfSha256 || original.size !== reference.byteLength) throw Error('PDF_SOURCE_MISMATCH');
+      file = new File([original.blob], original.name, { type: 'application/pdf' });
+    }
     parser = createPdfIntake({ mount, getContext: () => { currentDocument(); return context; } });
-    const file = new File([original.blob], original.name, { type: 'application/pdf' });
     const result = await parser.run(file, {
       confirmed: true, context,
       inspection: { pdfSha256: reference.pdfSha256, textSha256: reference.textSha256, ...(reference.version===2?{version:2}:{}), ...(range ?? { mapOnly: true }) },
