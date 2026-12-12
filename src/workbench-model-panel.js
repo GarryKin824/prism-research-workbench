@@ -70,7 +70,7 @@ async function readAutomatic(op,input,signal){
 }
 
 function WorkbenchModelPanel({
-  namespace, target, verifyNavigation, disabled, existingDraft, onAdopt, discussionText, paperText, pdfText,
+  namespace, target, verifyNavigation, disabled, existingDraft, onAdopt, onSaveOriginal, compareDraft, discussionText, paperText, pdfText,
   disabledHint, plan=false, review=false, discussionGoalBlank=false, prepareBasis, onHistoryChange, savedRequestId, revisionId,
   requirementsVersion, choice, hostAvailable=true, reviewBasisCurrent, workspaceRecovery,
   question='', paperTitle='', requirementsSnapshot,
@@ -84,6 +84,7 @@ function WorkbenchModelPanel({
   const [preview, setPreview] = React.useState(null);
   const [history, setHistory] = React.useState(null);
   const [dismissed, setDismissed] = React.useState('');
+  const [lastCheck,setLastCheck]=React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [notice, setNotice] = React.useState('');
@@ -132,6 +133,9 @@ function WorkbenchModelPanel({
       :row.input.text===flowOutputRequirementsCore.applyOutputRequirements(discussionText,row.outputRequirements)))
     && (!review || (reviewBasisCurrent?.(row.basis?.upstream)??true)));
   const visibleReply = latestReply && ![dismissed,savedRequestId].includes(latestReply.input.requestId) ? latestReply : null;
+  const hiddenReturn=mode==='step'&&latestReply&&dismissed===latestReply.input.requestId&&dismissed!==savedRequestId&&!outstanding;
+  const size=preview&&history&&preview.scope===scope?workbenchModelCore.workbenchLedgerEstimate(history,preview.execution):null;
+  const noSpace='本项目的执行记录已接近 2 MiB，无法为新答复预留空间。请先导出项目便携备份，另建项目继续。已有请求仍可查回。';
   const ready=manual||(automatic?automaticCapability?.ready===true:modelStatus==='ready');
 
   async function readStatus(signal) {
@@ -293,7 +297,7 @@ function WorkbenchModelPanel({
   }
 
   async function send() {
-    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || !preview || !ready || !isCurrent() || preview.scope!==scope) return;
+    if (waiting.current || querying.current || outstanding || disabled || !canLock || !history || !preview || !size?.fits || !ready || !isCurrent() || preview.scope!==scope) return;
     const { execution, verify } = preview;
     const { input } = execution;
     waiting.current = true;
@@ -353,6 +357,7 @@ function WorkbenchModelPanel({
       }
       if (isCurrent()) setNotice(submitted ? (error.message==='MODEL_OWNER_REQUIRED'?automaticStatusLabels.MODEL_OWNER_REQUIRED
         :'答复未确认。请使用「只读查回」，先核对这次请求。')
+        : error.message==='MODEL_LEDGER_RESERVE'?noSpace
         : protecting ? '本机副本未能保存本次请求，未提交模型。请检查副本状态。'
           : '发送记录未完成或当前来源已变化，本次没有提交模型。');
     } finally {
@@ -371,6 +376,7 @@ function WorkbenchModelPanel({
     querying.current=true;
     setBusy(true);
     const { input, inputSha256 } = outstanding;
+    if(!cancel)setLastCheck({id:input.requestId,time:new Date().toLocaleTimeString('zh-CN')});
     try {
       if(input.execution?.channel==='automatic'){
         const result=await readAutomatic(cancel?'cancel':'status',{requestId:input.requestId,inputSha256},globalThis.AbortSignal?.timeout?.(8000));
@@ -418,6 +424,32 @@ function WorkbenchModelPanel({
     return ()=>clearInterval(timer);
   },[pollingId]);
 
+  const saveLock=React.useRef(false);
+  const [ambiguous,markAmbiguous]=React.useState('');
+  const replyRef=React.useRef(null);
+  replyRef.current=visibleReply;
+  const direct=mode==='step'&&onSaveOriginal&&visibleReply?.reply.finish==='stop'
+    &&visibleReply.input.execution?.channel!=='manual'&&(!visibleReply.basis?.question||visibleReply.basis.question===question);
+  const inspectLater=visibleReply&&ambiguous===visibleReply.input.requestId;
+  async function keepOriginal() {
+    if(saveLock.current||!direct||!canLock||disabled||busy||existingDraft||outstanding||inspectLater)return;
+    const candidate=visibleReply;
+    saveLock.current=true;setBusy(true);setNotice('');
+    const valid=()=>isCurrent()&&replyRef.current?.input.requestId===candidate.input.requestId;
+    try {
+      await onSaveOriginal(candidate,valid);
+    } catch(error) {
+      const uncertain=/UNKNOWN|INTENT|READBACK|ALREADY_SAVED/.test(error.message);
+      if(valid()){
+        if(uncertain)markAmbiguous(candidate.input.requestId);
+        setNotice(uncertain?'保存状态待核对。请先查看「研究结果」与本机执行记录，不要重复保存或发送。':
+          '当前草稿、答复或材料版本发生变化，未能原样保存。请核对本机记录与原答复。');
+      }
+    } finally {
+      saveLock.current=false;
+      if(isCurrent())setBusy(false);
+    }
+  }
   async function adopt() {
     if(review)return;
     if (disabled || busy || existingDraft || !visibleReply || discussion&&visibleReply.reply.finish!=='stop') return;
@@ -465,7 +497,7 @@ function WorkbenchModelPanel({
   return h('section', { 'data-testid': 'workbench-node-model', 'aria-busy': busy,className:'studio-model' },
     h('h4', null, plan?'AI 计划建议':discussion?'AI 规划':review?'AI 辅助复核':'模型执行'),
     h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(choice),manual?' · 人工交接':automatic?' · 自动执行':' · 宿主直连'),
-    stageSource && paperText && !preview && !visibleReply && !disabled && !outstanding ? h(StudioMaterials,{
+    stageSource && paperText && !preview && !visibleReply && !hiddenReturn && !disabled && !outstanding ? h(StudioMaterials,{
       document:documentView,include:includePaper,setInclude:setIncludePaper,excerpt:excerptMode,setExcerpt:setExcerptMode,
       busy,review,selection:range,setSelection:setRange,selectedPages,pages,setPages,blind,setBlind,
     }) : null,
@@ -491,11 +523,13 @@ function WorkbenchModelPanel({
         outstanding.native?.phase==='accepted'?'已接收，等待会话启动。':'有一次请求待核对。',' 请求号 ',outstanding.input.requestId),
       outstanding.native?.sessionId?h('p',null,'外部会话 ',outstanding.native.sessionId,
         outstanding.native.turnId?' · 执行 '+outstanding.native.turnId:''):null,
+      h('p',{className:'prism-muted'},executionTargetsCore.executionChoiceLabel(outstanding.input.execution),
+        lastCheck?.id===outstanding.input.requestId?' · 上次查询 '+lastCheck.time:'',' · 查询沿用原请求号，不再次发送。'),
       h('button', { disabled:busy || !canLock, onClick:()=>checkReceipt() }, '只读查回'),
       outstanding.input.execution?.channel==='automatic'&&outstanding.native?.turnId?
         h('button',{type:'button',disabled:busy,onClick:()=>checkReceipt(true)},'请求取消外部执行'):null) : null,
     sending ? h('button', { 'aria-label':'停止本地等待，外部状态仍以查回为准',onClick:()=>waitController.current?.abort() }, '停止等待') : null,
-    mode==='step'&&prepareBasis&&canLock&&!disabled&&!outstanding&&!visibleReply ? h('details',null,
+    mode==='step'&&prepareBasis&&canLock&&!disabled&&!outstanding&&!visibleReply&&!hiddenReturn ? h('details',null,
       h('summary',null,'查回未登记的自动执行回执'),
       h('form',{className:'prism-form','aria-label':'查回自动执行回执',onSubmit:lookupRecovery},
         h('p',{id:recoveryHint},'使用原请求凭据，联系同一个宿主账本。查回不会发送模型请求。'),
@@ -506,7 +540,10 @@ function WorkbenchModelPanel({
         h('button',{type:'submit',disabled:busy||!history},'只读查回已完成回执')),
       recoveryPreview?h('div',null,h('p',null,'已核对请求 '+recoveryPreview.record.input.requestId),pre(recoveryPreview.result.reply.answer),
         h('button',{type:'button',disabled:busy,onClick:saveRecovery},'登记这份已完成回执')):null):null,
-    !preview && !visibleReply && !outstanding ? h('button', { className:'prism-primary',
+    hiddenReturn?h('div',{className:'studio-mini-notice'},
+      '已收到答复，尚未登记为本步结果。',studioAction(prismUi.BookOpen,'重新打开答复',()=>setDismissed(''),
+       {className:'prism-primary',disabled:busy||!!preview})):null,
+    !preview && !visibleReply && !outstanding && !hiddenReturn ? h('button', { className:'prism-primary',
       disabled:disabled||busy||!canLock||!history||tooLong||noMaterial||discussion&&discussionGoalBlank,onClick:prepare },
       plan?'预览计划请求':discussion?'预览讨论请求':review?'预览辅助复核':revisionId?'预览返修请求':'预览模型请求') : null,
     preview&&preview.scope===scope ? h('section',{className:'studio-request-preview','data-testid':'studio-preview'},
@@ -522,7 +559,9 @@ function WorkbenchModelPanel({
         :'宿主提供实际用量。当前费用与余额不可见，请核对后确认发送。'),
       h('h4',null,'将发送的完整文字'),pre(preview.execution.input.text),
       !ready?h('p',{className:'studio-warning'},'仅供检查输入，当前执行端尚不可用。请核对连接或更改执行端。'):null,
-      h('button', { className:'prism-primary', disabled: disabled || busy || !ready, onClick: send }, manual?'保存待交接请求':'确认发送一次'),
+      size?h('p',{className:size.fits?'prism-muted':'studio-warning',role:size.fits?undefined:'alert'},size.fits?
+       '写入后本项目执行记录约 '+Math.ceil(size.projected/1024)+' KiB，另为未完成请求预留 '+Math.ceil(size.reserve/1024)+' KiB。上限 2 MiB。':noSpace):null,
+      h('button', { className:'prism-primary', disabled: disabled || busy || !ready || !size?.fits, onClick: send }, manual?'保存待交接请求':'确认发送一次'),
       h('button', { onClick: () => setPreview(null) }, '取消预览')) : null,
     visibleReply ? h('div', {className:'studio-reply'},
       visibleReply.basis?.question&&question!==visibleReply.basis.question?
@@ -535,10 +574,19 @@ function WorkbenchModelPanel({
         review?' · 辅助建议':''),
       visibleReply.reply.finish==='max-tokens'?h('p',{role:'status'},visibleReply.input.execution?.channel==='host'||!visibleReply.input.execution
         ?'答复已在 512 token 上限截断。工作步骤可先保存部分答复，再在复核中退回并说明要补查的问题。':'此回执仅保留部分答复。'):null,
-      pre(visibleReply.reply.answer),
-      !review?h('button', { className:'prism-primary', disabled: disabled || busy || existingDraft || discussion&&visibleReply.reply.finish!=='stop', onClick: adopt }, plan?'填入计划草稿':discussion ? '将建议填入 Prompt 草稿' : '填入本节点原文草稿'):null,
+      !discussion&&!review?h('div',{className:'studio-answer'},h(ResearchContent,{text:visibleReply.reply.answer})):
+        pre(visibleReply.reply.answer),
+      h(StudioRevision,{execution:visibleReply}),
+      direct&&!existingDraft?h(React.Fragment,null,
+        h('p',{className:'prism-muted'},'完整保留原答复和回执，打开出处核对。人工复核另行决定。'),
+        studioAction(prismUi.FileCheck2,'原样保存并核对',keepOriginal,{className:'prism-primary',
+          disabled:disabled||busy||!canLock||!!outstanding||!!inspectLater})):null,
+      !review?h('button', { className:direct?'':'prism-primary', disabled: disabled || busy || existingDraft || !!inspectLater || discussion&&visibleReply.reply.finish!=='stop', onClick: adopt }, plan?'填入计划草稿':discussion ? '将建议填入 Prompt 草稿' : '填入本节点原文草稿'):null,
       h('button', {onClick:()=>{setDismissed(visibleReply.input.requestId);setNotice('')}},'关闭答复'),
-      existingDraft ? h('p', null, '已有原文或来源草稿。请先保存该草稿。') : null) : null,
+      existingDraft ? h('p', null, '已有原文或来源草稿。请先核对和保存该草稿。') : null,
+      compareDraft?h('details',null,h('summary',null,compareDraft===visibleReply.reply.answer?'草稿与答复原文相同':'对照已有草稿与原答复'),
+        h('div',{className:'studio-diff'},h('div',null,h('h4',null,'你的草稿'),pre(compareDraft)),
+        h('div',null,h('h4',null,'原答复'),pre(visibleReply.reply.answer)))):null) : null,
     stepHistory.length ? h('details', null, h('summary', null, '本机执行记录'),
       ...stepHistory.map(row=>h('details',{key:row.input.requestId},h('summary',null,executionTargetsCore.executionChoiceLabel(row.input.execution),' · ',
         ({pending:'待查回',unknown:'结果待核对',returned:row.reply?.finish==='max-tokens'?'已返回部分答复':'已返回答复',

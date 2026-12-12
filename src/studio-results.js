@@ -36,6 +36,20 @@ function StudioSentencePicker({record,onDismiss,onPick,pending}) {
         h('span',null,part.quote),cached?h('small',null,'有草稿'):studioIcon(prismUi.ChevronRight,15)));
     })),number<shown.length?studioAction(prismUi.Plus,'显示更多原句',()=>setNumber(number+60)):null);
 }
+function StudioRevision({execution,onPrevious}) {
+  const revision=execution?.basis?.revision;
+  if(!revision || !execution.reply)return null;
+  const {original,review}=revision;
+  const diff=studioCore.compareRequirements({text:original.text},{text:execution.reply.answer});
+  return h('details',{className:'studio-revision'},
+    h('summary',null,'返修前后对照',diff.kind==='same'?' · 原文相同':''),
+    h('p',{className:'studio-preserve'},h('strong',null,'本次修改意见　'),review.text),
+    h('div',{className:'studio-diff'},
+      h('div',null,h('h4',null,'返修前'),h('p',null,diff.prefix,h('del',null,diff.removed),diff.suffix)),
+      h('div',null,h('h4',null,'本次答复'),h('p',null,diff.prefix,h('ins',null,diff.added),diff.suffix))),
+    diff.kind!=='same'?h('p',{className:'prism-muted'},'标出首处至末处改动之间的文字，中间可能含相同段落。'):null,
+    onPrevious?studioAction(prismUi.ArrowLeft,'查看返修前的答复和出处',onPrevious,{variant:'ghost'}):null);
+}
 function StudioResultReceipt({record,review,current}) {
   const ex=record.execution;
   return h(React.Fragment,null,
@@ -76,6 +90,8 @@ function StudioResultDesk({store,summary,paper,projectId,currentPapers,onInspect
   const selected=visible.find(row=>row.record.id===id)??visible[0];
   const record=selected?.record,metadata=selected?.meta,ex=record?.execution;
   const info=React.useMemo(()=>record?studioResultData(resolve,record,paper):null,[record,paper,resolve]);
+  const previous=ex?.basis?.revision?.original;
+  const match=previous&&list.find(({record:r})=>r.id===previous.id&&r.sha256===previous.sha256&&r.text===previous.text);
   const logged=record&&pending.filter(d=>d.anchor?.id===record.id);
   const follow=record&&list.findLast(({record:r})=>r.binding.target.nodeId===record.binding.target.nodeId
     && r.binding.target.instanceId===record.binding.target.instanceId&&Date.parse(r.createdAt)>Date.parse(record.createdAt));
@@ -129,6 +145,7 @@ function StudioResultDesk({store,summary,paper,projectId,currentPapers,onInspect
         follow?studioAction(prismUi.ArrowRight,'查看同一步的后续答复',()=>select(follow.record.id,true),{variant:'ghost'}):null):null,
       !info||!info.sameDocument?h('p',{className:'studio-warning'},info?'当前原件或正文与保存时不同，已保留当时的文字。':'此条来源待核对。保留原答复，暂停新增关联。'):null,
       h('div',{className:'studio-answer'},h(ResearchContent,{text:record.text})),
+      h(StudioRevision,{execution:ex,onPrevious:match?()=>select(previous.id,true):null}),
       ex&&info?h('div',{className:'studio-result-source'},
         h(StudioSourceSummary,{document:info.source.paper.document,execution:ex,answer:record.text,onPage:pdf?original:null}),
         h('div',{className:'studio-actions'},

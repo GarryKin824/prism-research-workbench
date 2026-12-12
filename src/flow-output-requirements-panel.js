@@ -93,8 +93,33 @@ function OutputRequirementsPresets({ library, text, disabled, onAppend }) {
     problem?h('p',{role:'alert'},problem):null);
 }
 
-function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope, presetLibrary}) {
+function StudioRuleReuse({choice,setChoice,view,text,disabled,change}) {
+  const scoped=choice.endsWith('project')?'project':choice.endsWith('personal')?'personal':'';
+  const item=scoped?view?.[scoped]:view?.preferred;
+  const name=item?.projectId?'项目':'个人';
+  const equal=item?.text===text;
+  const diff=item&&!equal?studioCore.compareRequirements(item,{text,version:1}):null;
+  return h('div',{className:'prism-rule-reuse'},
+    h('label',null,'沿用范围',h('select',{disabled:disabled||!view,value:choice,onChange:e=>setChoice(e.target.value)},
+      h('option',{value:'flow'},'仅当前流程'),
+      h('option',{value:'project'},'本流程，并设为本项目新计划的默认要求'),
+      h('option',{value:'personal'},'本流程，并设为个人默认要求'),
+      view?.project?h('option',{value:'remove-project'},'取消项目默认 · 保留已建流程'):null,
+      view?.personal?h('option',{value:'remove-personal'},'取消个人默认 · 保留已建流程'):null)),
+    choice==='personal'?h('p',{className:'prism-muted'},'其他项目也可带入，请移除只适用于本篇的内容。有项目默认时优先使用项目要求。'):
+      choice==='project'?h('p',{className:'prism-muted'},'新计划只复制这一份，已有计划和历史答复保持原版。'):
+      choice==='remove-project'&&view?.personal?h('p',{className:'prism-muted'},'此项目下一份计划将使用个人默认。'):null,
+    !view?h('p',{role:'status'},'默认要求读取失败，仍可保存当前流程。'):null,
+    item?h('details',{className:'prism-default-compare'},h('summary',null,name+'默认 · 第 '+item.version+' 版 · '+(equal?'内容一致':'查看差异')),
+      diff?h('div',{className:'prism-rule-diff'},
+        h('h4',null,'已存默认'),h('p',null,diff.prefix,h('del',null,diff.removed),diff.suffix),
+        h('h4',null,'当前编辑'),h('p',null,diff.prefix,h('ins',null,diff.added),diff.suffix)):h('pre',null,item.text),
+      !equal&&!text?h('button',{type:'button',disabled,onClick:()=>change(item.text)},'将默认要求填入空白草稿'):null):null);
+}
+
+function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope, presetLibrary,studyDefaults,projectId,refreshSeed}) {
   const [editing,setEditing]=React.useState(null);
+  const [defaults,setDefaults]=React.useState(null),[choice,setChoice]=React.useState('flow');
   const [busy,setBusy]=React.useState(false);
   const [error,setError]=React.useState('');
   const heading=React.useId(), description=React.useId(), field=React.useId();
@@ -110,6 +135,8 @@ function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope,
   const persisted=drafts?.read('requirements',draftScope);
 
   function open(){
+    setChoice('flow');
+    try {setDefaults(studyDefaults?.read(projectId)??null)}catch{setDefaults(null)}
     setEditing(persisted?.base===base ? {...snapshot,text:persisted.text} : snapshot);
     setError('');
   }
@@ -121,16 +148,33 @@ function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope,
     if(drafts?.read('requirements',draftScope)?.base===base) drafts.write('requirements',draftScope,base,null);
   };
 
+  const removing=choice.startsWith('remove-');
+  const changed=editing&&editing.text!==snapshot.text;
+  const updateDefault=defaults&&choice!=='flow'&&(removing||defaults[choice]?.text!==editing?.text);
+  const blocked=disabled||busy||!editing||bytes>limit||(!changed&&!updateDefault)
+    ||(choice!=='flow'&&!removing&&!editing.text.trim());
   async function save(event){
     event.preventDefault();
-    if(started.current||disabled||!editing||bytes>limit||editing.text===snapshot.text)return;
+    if(started.current||blocked)return;
     const dialog=event.currentTarget.closest('dialog');
     started.current=true;
     setBusy(true);
     setError('');
     try{
-      await onSave(editing.text,editing.version);
+      if(changed)await onSave(editing.text,editing.version);
       clearDraft();
+      if(updateDefault){
+        try{
+          const next=await studyDefaults.save(projectId,choice.replace('remove-',''),removing?'':editing.text,defaults.raw,
+            ()=>!dialog||dialog.isConnected);
+          setDefaults(next);refreshSeed?.();
+        }catch{
+          if(changed)setEditing({...editing,version:editing.version+1});
+          setError((changed?'当前流程已保存。':'当前流程未变。')+'默认要求更新未确认，请重新打开后核对。');
+          try{setDefaults(studyDefaults.read(projectId))}catch{setDefaults(null)}
+          setChoice('flow');return;
+        }
+      }
       if(dialog?.open)dialog.close();
       else setEditing(null);
     }catch(error){
@@ -145,14 +189,15 @@ function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope,
 
   const content=editing?h(React.Fragment,null,
     h('h2',{id:heading},'流程级输出要求'),
-    h('p',{id:description},'保存后应用于当前论文的这份流程，包括规划、步骤和返修。'),
+    h('p',{id:description},'规划、执行、辅助复核和返修共用一份要求。仅影响之后确认发送的请求。'),
     presetLibrary?h(OutputRequirementsPresets,{library:presetLibrary,text:editing.text,disabled:busy||disabled,onAppend:change}):null,
     h('form',{onSubmit:save},
       h('label',{htmlFor:field},'统一输出要求'),
       h('textarea',{id:field,ref:focusField,value:editing.text,rows:6,autoFocus:!native,disabled:busy,
         onChange:event=>change(event.target.value)}),
       persisted&&persisted.base!==base?h('details',null,h('summary',null,'查看旧版本要求草稿'),h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},persisted.text)):null,
-      h('p',{className:'prism-muted'},'要求计入每次请求的长度。保存仅影响之后确认发送的请求。'),
+      h('p',{className:'prism-muted'},'规则正文 '+bytes.toLocaleString('zh-CN')+' 字节 · 与任务和材料共用 '+limit.toLocaleString('zh-CN')+' 字节'),
+      studyDefaults?h(StudioRuleReuse,{choice,setChoice,view:defaults,text:editing.text,disabled:busy||disabled||!studyDefaults.writable,change}):null,
       bytes>limit?h('p',{role:'status'},'文字超过 24,000 字节，请缩短后保存。'):null,
       error?h('p',{role:'alert'},error):null,
       h('div',{className:'prism-actions'},
@@ -162,8 +207,8 @@ function FlowOutputRequirements({snapshot, disabled, onSave, drafts, draftScope,
           if(dialog?.open)dialog.close();
           else setEditing(null);
         }},'取消'),
-        h('button',{type:'submit',className:'prism-primary',disabled:disabled||busy||bytes>limit||editing.text===snapshot.text},
-          busy?'正在保存…':'保存要求')),
+        h('button',{type:'submit',className:'prism-primary',disabled:blocked},
+          busy?'正在保存…':removing?'保存并取消默认':updateDefault?'保存并设为默认':'保存要求')),
       h('p',{className:'prism-muted'},'发送时附上完整规则文本。必需的输出结构、证据真实性和系统边界优先。'))):null;
 
   return h(React.Fragment,null,

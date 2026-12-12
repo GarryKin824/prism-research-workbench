@@ -3,7 +3,7 @@ import { inspectPdfOriginalBundle, PDF_ORIGINAL_BUNDLE_LIMITS } from './pdf-orig
 import { readingKey, readReadingLedger, readReadingDraft, pdfOriginalAtCapture } from './reading-evidence.mjs';
 import { argumentKey, readArgumentLedger, parseArgumentDraft } from './research-argument.mjs';
 import { readStudyBook, readStudyDraft, studyKey, STUDY_STORE } from './study-notebook.mjs';
-import { outputRequirementsPresetKey, parseOutputRequirementsPresets } from './flow-output-requirements.mjs';
+import { outputRequirementsPresetKey, parseOutputRequirementsPresets, studyDefaultsKey, parseStudyDefaults } from './flow-output-requirements.mjs';
 
 export const recoveryStatusPath = '/api/prism-workspace-recovery/status';
 export const recoveryDataPath = '/api/prism-workspace-recovery/snapshot';
@@ -81,7 +81,7 @@ export function recoveryEntries(storage, namespace) {
   const entries = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key && (coveredV1(namespace, key) || coveredDraft(namespace, key) || key === outputRequirementsPresetKey(namespace))) {
+    if (key && (coveredV1(namespace, key) || coveredDraft(namespace, key) || key === outputRequirementsPresetKey(namespace) || key === studyDefaultsKey(namespace))) {
       const raw = storage.getItem(key);
       if (raw === null) throw Error('RECOVERY_CHANGED');
       entries.push([key, raw]);
@@ -137,10 +137,11 @@ export async function inspectRecovery(raw, namespace, crypto = globalThis.crypto
   for (const item of body.entries) {
     if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== 'string' || item[0] <= last
       || !(coveredV1(namespace, item[0]) || version >= 2 &&
-        (coveredDraft(namespace, item[0]) || item[0] === outputRequirementsPresetKey(namespace)))
+        (coveredDraft(namespace, item[0]) || item[0] === outputRequirementsPresetKey(namespace) || version >= 4 && item[0] === studyDefaultsKey(namespace)))
       || typeof item[1] !== 'string') throw Error('RECOVERY_SCOPE');
     // Every covered store uses JSON. Its own controller still verifies versions and references when opened.
     const parsed = JSON.parse(item[1]);
+    if (item[0] === studyDefaultsKey(namespace)) parseStudyDefaults(item[1]);
     if (item[0] === outputRequirementsPresetKey(namespace)) parseOutputRequirementsPresets(item[1]);
     if (version >= 2 && coveredDraft(namespace, item[0])) {
       const identified = researchDataKey(namespace, item[0]);

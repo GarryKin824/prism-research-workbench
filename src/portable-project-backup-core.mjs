@@ -71,6 +71,7 @@ function validateTerminal(raw){if(!(raw===null||typeof raw==='string'&&bytes(raw
 
 function hasStudyData(entries) {
   return Array.isArray(entries) && entries.some(entry=>Object.hasOwn(entry??{},'judgmentsRaw')
+    || typeof entry?.reviewsRaw==='string' && JSON.parse(entry.reviewsRaw)?.schema==='prism-instance-review-decisions/v2'
     || typeof entry?.executionsRaw==='string' && JSON.parse(entry.executionsRaw)?.schema==='prism-workbench-model-executions/v2');
 }
 function parse(raw) {

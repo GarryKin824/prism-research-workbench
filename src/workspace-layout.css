@@ -561,3 +561,31 @@
   .prism-shell .studio-frame .studio-page-picker .studio-dialog-body li label[data-slot=label] { grid-template-columns:1.125rem 1fr; }
   .prism-shell .studio-frame .studio-page-picker li label span { grid-column:2; }
 }
+
+.prism-shell .studio-frame .studio-seed { margin-block-start:.625rem; }
+.prism-shell .studio-frame .studio-seed summary { font-size:.8125rem; }
+.prism-shell .prism-rule-reuse { margin-block:.75rem; display:grid; min-inline-size:0; gap:.5rem; }
+.prism-shell .prism-rule-reuse > label { display:grid; gap:.375rem; min-inline-size:0; }
+.prism-shell .prism-rule-reuse > label select { max-inline-size:100%; min-inline-size:0; inline-size:100%; }
+.prism-shell .prism-rule-reuse :is(p,summary) { font-size:.8125rem; }
+.prism-shell .prism-rule-reuse summary { cursor:pointer; color:var(--prism-accent); }
+.prism-shell .prism-default-compare :is(h4,p,pre) { overflow-wrap:anywhere; white-space:pre-wrap; margin:.375rem 0; }
+.prism-shell .prism-rule-diff del { color:var(--prism-error); }
+.prism-shell .prism-rule-diff ins { color:var(--prism-accent); }
+
+/* The working review is concise. Original records stay available in disclosure controls. */
+.prism-shell .studio-frame .studio-review { display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; margin-block:1rem; }
+.prism-shell .studio-frame .studio-review :is(h4,h5,p) { margin:0; }
+.prism-shell .studio-frame .studio-review-title { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; justify-content:space-between; }
+.prism-shell .studio-frame .studio-review-title label { font-weight:650; }
+.prism-shell .studio-frame .studio-review-title span { font-size:.8125rem; }
+.prism-shell .studio-frame .studio-review-answer { border-block-start:var(--studio-border); padding-block-start:.75rem; }
+.prism-shell .studio-frame .studio-review-answer .studio-answer { padding-inline:1rem; margin-block:.625rem; border-inline-start:2px solid var(--studio-soft-border); line-height:1.75; }
+.prism-shell .studio-frame .studio-review > button { justify-self:start; }
+.prism-shell .studio-frame .studio-review .studio-review-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.75rem; border-block-start:var(--studio-border); padding-block-start:1rem; }
+.prism-shell .studio-frame .studio-review :is(.studio-review-form label,.studio-opinion) { display:grid; grid-template-columns:minmax(0,1fr); gap:.325rem; font-weight:550; }
+.prism-shell .studio-frame .studio-review :is(textarea,select) { inline-size:100%; font-weight:400; }
+.prism-shell .studio-frame .studio-review label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.5rem; min-block-size:var(--studio-hit); }
+.prism-shell .studio-frame .studio-decision-confirm { display:grid; grid-template-columns:minmax(0,1fr); gap:.375rem; background:var(--studio-paper); padding:1rem; border-radius:var(--studio-radius); }
+.prism-shell .studio-frame .studio-decision-confirm blockquote { margin:.25rem 0; border-inline-start:2px solid var(--prism-accent); padding-inline-start:.75rem; }
+.prism-shell .studio-frame .studio-review pre { max-inline-size:100%; overflow-wrap:anywhere; }

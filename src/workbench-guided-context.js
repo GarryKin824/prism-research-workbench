@@ -61,6 +61,7 @@ async function readGuidedStepProgress(store, target, graph, verifyNavigation, is
       &&(!revision||attempt.basis?.revision?.review?.id===revision.id);
     const state=uncertain?'请求待查回':outstandingResult?'答复待保存':revision?'待返修'
       :judgment?({approved:'人工复核通过',returned:'人工退回',revoked:'审核已撤销'})[judgment.decision]
+         +(typeof studioCore==='undefined'||judgment.purpose==='research'?'':' · '+studioCore.studyReviewPurpose(judgment))
       :stale(node.id)?'上游已变化，待重新执行':value?(value.execution?.reply.finish==='max-tokens'?'部分答复':'已保存答复')
       :attempt?.state==='failed'?'调用失败':attempt?.state==='cancelled'?'调用已取消'
       :attempt?.state==='refused'?'请求未发送':blocked.length?'等待上游':node.kind==='review'?'等待人工复核':'待执行';
@@ -70,7 +71,7 @@ async function readGuidedStepProgress(store, target, graph, verifyNavigation, is
   return {rows,saved,decisions,results,reviews,verify};
 }
 
-async function prepareGuidedStepBasis(store,target,checked,verifyNavigation,range,isCurrent){
+async function prepareGuidedStepBasis(store,target,checked,verifyNavigation,range,isCurrent,returnedId=null){
   const graph=checked.workflow.graphs.at(-1);
   const progress=await readGuidedStepProgress(store,target,graph,verifyNavigation,isCurrent);
   const step=progress.rows[target.nodeId];
@@ -78,7 +79,9 @@ async function prepareGuidedStepBasis(store,target,checked,verifyNavigation,rang
   const reviewing=checked.node.kind==='review';
   if(step.uncertain)throw Error('RESEARCH_CHECK_RECEIPT');
   if(!reviewing&&step.value&&!step.revision&&!step.stale&&step.value.execution?.reply.finish!=='max-tokens')throw Error('RESEARCH_RESULT_ALREADY_SAVED');
-  if(step.outstandingResult)throw Error('RESEARCH_RESULT_PENDING_SAVE');
+  if(returnedId!==null) {
+    if(!step.outstandingResult||step.attempt?.input.requestId!==returnedId)throw Error('RESEARCH_RETURN_CHANGED');
+  } else if(step.outstandingResult)throw Error('RESEARCH_RESULT_PENDING_SAVE');
   const guards=[checked.verify,progress.verify];
   const upper=async id=>{
     const result=progress.saved[id];

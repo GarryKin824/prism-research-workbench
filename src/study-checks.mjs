@@ -38,12 +38,17 @@ export function quoteCandidates(quote,document,limit=8) {
   }
   return options;
 }
+export function studyReviewPurpose(review) {
+  if (!review) return '';
+  if (review.purpose==='development' || !review.purpose && /^(?:【开发验收(?:·[^】]+)?】|开发验收(?:复核)?[：:]|【测试复核】)/u.test((review.reason??'').trimStart())) return '开发验收';
+  return review.purpose==='research'?'研究复核':'历史记录，未标用途';
+}
 export function studyResultState(result,status,review) {
   const execution=result?.execution;
   const partial=execution?.reply?.finish==='max-tokens';
-  const test=review && /^(?:【开发验收(?:·[^】]+)?】|开发验收(?:复核)?[：:]|【测试复核】)/u.test(review.reason.trimStart());
+  const purpose=studyReviewPurpose(review),test=purpose==='开发验收';
   const disposition=review && ({approved:'通过',returned:'退回',revoked:'已撤销'})[review.decision];
-  const reviewLabel=disposition?'人工复核'+disposition+(test?'（开发验收）':''):'待核对';
+  const reviewLabel=disposition?'人工复核'+disposition+(purpose==='研究复核'?'':'（'+purpose+'）'):'待核对';
   const label=({current:'当前步骤版本',historical:'历史步骤版本',stale:'来源或计划已换版',
     unavailable:'原版本待核对',unknown:'保存状态不明'})[status]??'状态待核对';
   const platform=execution?.input.execution?.platform;

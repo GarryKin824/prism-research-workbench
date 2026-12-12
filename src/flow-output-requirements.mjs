@@ -131,3 +131,57 @@ export function createOutputRequirementsPresets({ storage, namespace, withLock, 
   }
   return { key, writable: typeof withLock === 'function', read, save };
 }
+
+// A default is copied once, when a new plan is created. Each flow then has
+// its own append-only requirements history, with no live link to this setting.
+export const studyDefaultsKey = namespace => namespace + ':study-defaults-v1';
+const defaultsSchema = 'prism-study-defaults/v1';
+const defaultScope = value => value === null || (typeof value === 'string' && /^[\w][\w.:-]{0,199}$/u.test(value));
+export function parseStudyDefaults(raw) {
+  if (raw === null) return [];
+  if (typeof raw !== 'string' || raw.length > 524288 || new TextEncoder().encode(raw).length > 524288) {
+    throw Error('STUDY_DEFAULTS_LIMIT');
+  }
+  const data = JSON.parse(raw);
+  if (data?.schema !== defaultsSchema || Object.keys(data).sort().join(',') !== 'rows,schema'
+      || !Array.isArray(data.rows) || data.rows.length > 256) throw Error('STUDY_DEFAULTS_INVALID');
+  const seen = new Set();
+  for (const item of data.rows) {
+    if (!item || Object.keys(item).sort().join(',') !== 'projectId,text,version' || !defaultScope(item.projectId)
+        || seen.has(item.projectId) || !(item.version > 0)) throw Error('STUDY_DEFAULTS_INVALID');
+    validateOutputRequirements({version:item.version,text:item.text});
+    seen.add(item.projectId);
+  }
+  return data.rows;
+}
+
+export function createStudyDefaults({storage, namespace, withLock}) {
+  const key = studyDefaultsKey(namespace);
+  function read(projectId) {
+    if (!projectId || !defaultScope(projectId)) throw Error('STUDY_DEFAULTS_INVALID');
+    const raw = storage.getItem(key);
+    const rows = parseStudyDefaults(raw);
+    const project = rows.find(row=>row.projectId === projectId && row.text);
+    const personal = rows.find(row=>row.projectId === null && row.text);
+    return {raw,project,personal,preferred:project || personal || null};
+  }
+  async function save(projectId, scope, text, expected, guard=()=>true) {
+    if (!withLock || !['project','personal'].includes(scope)) throw Error('STUDY_DEFAULTS_LOCK');
+    return withLock(key, () => {
+      const current = read(projectId);
+      if (current.raw!==expected || !guard()) throw Error('STUDY_DEFAULTS_STALE');
+      const rows = parseStudyDefaults(current.raw);
+      const target = scope==='project'?projectId:null;
+      const prior = rows.find(item=>item.projectId===target);
+      if (typeof text!=='string'||(text&&!text.trim())) throw Error('OUTPUT_REQUIREMENTS_INVALID');
+      if ((prior?.text??'')===text) return current;
+      const row = {projectId:target,version:(prior?.version??0)+1,text};
+      const raw=JSON.stringify({schema:defaultsSchema,rows:prior?rows.map(r=>r===prior?row:r):[...rows,row]});
+      parseStudyDefaults(raw);
+      storage.setItem(key,raw);
+      if (storage.getItem(key)!==raw) throw Error('STUDY_DEFAULTS_READBACK');
+      return read(projectId);
+    });
+  }
+  return {read,save,key,writable:!!withLock};
+}

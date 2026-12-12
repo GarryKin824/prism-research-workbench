@@ -30,7 +30,7 @@ function studioArchiveState(row) {
   if(!ex)return '手动保存';
   if(ex.state==='returned')return ex.reply?.finish==='max-tokens'?'部分答复 · 截断':row.record?'已保存答复':'有回执 · 未登记为结果';
   if(ex.state==='failed')return ex.code==='TRANSPORT'?'通信失败 · 外端结果未确认':'失败记录';
-  return ({rejected:'发送前拒绝',cancelled:'取消记录',pending:'当时等待回复',unknown:'结果不明'})[ex.state]??'状态待核';
+  return ({refused:'发送前拒绝',rejected:'发送前拒绝',cancelled:'取消记录',pending:'当时等待回复',unknown:'结果不明'})[ex.state]??'状态待核';
 }
 function StudioArchiveReview({store,view}) {
   const {data,judgments}=React.useMemo(()=>studioArchiveIndex(view),[view]);
@@ -88,6 +88,7 @@ function StudioArchiveReview({store,view}) {
       row.review?h('p',null,row.meta.reviewLabel,' · ',row.review.reason):null,
       answer?h('div',{className:'studio-answer'},h(ResearchContent,{text:answer,showRawToggle:false})):
        h('p',{className:'studio-warning'},'文件中没有这次的答复。回到原档案按原请求号查回，不要重新发送。'),
+      h(StudioRevision,{execution:ex}),
       ex&&scope?h(StudioSourceSummary,{document:paper.document,execution:ex,answer,onPage:paired?go:null}):null,
       reference?h('div',{className:'studio-archive-original'},
         h('label',null,paired?'更换核对用的 PDF':'选择原版 PDF 核对页码',

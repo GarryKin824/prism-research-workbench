@@ -1,4 +1,4 @@
-import { canonicalWorkbenchModelInput, canonicalWorkbenchReply, workbenchModelHash } from './workbench-model-contract.mjs';
+import { WORKBENCH_MODEL_OUTPUT_LIMIT, canonicalWorkbenchModelInput, canonicalWorkbenchReply, workbenchModelHash } from './workbench-model-contract.mjs';
 
 import {applyOutputRequirements,currentOutputRequirements,outputRequirementsAt,outputRequirementsPrefix,validateOutputRequirements} from './flow-output-requirements.mjs';
 import {executionSessionId} from './execution-targets.mjs';
@@ -19,6 +19,25 @@ const terminal = ['returned', 'failed', 'cancelled', 'refused'];
 const unresolved = ['pending', 'unknown'];
 const bytes = value => new TextEncoder().encode(value).length;
 const maxBytes = 2 * 1024 * 1024;
+
+// Reserve only inside this project's request log. Available browser/quota space
+// cannot be promised here. A UTF-16 code unit can cost 6 UTF-8 bytes in JSON.
+// Native agents can keep a partial transcript alongside the final answer.
+export function workbenchLedgerEstimate(records,record) {
+  const {namespace,projectId}=record.input.target;
+  const all=[...records,record];
+  const projected=bytes(JSON.stringify({schema:WORKBENCH_STUDY_SCHEMA,namespace,projectId,records:all}));
+  let reserve=0;
+  for(const row of all) {
+    if(!unresolved.includes(row.state))continue;
+    const {target,execution}=row.input;
+    const receiptMetadata=bytes(JSON.stringify({target,execution,route:execution}))+4096;
+    const textFields=execution?.channel==='automatic'?2:1;
+    const partial=row.native?.partial?bytes(JSON.stringify(row.native.partial))-2:0;
+    reserve+=receiptMetadata+textFields*6*WORKBENCH_MODEL_OUTPUT_LIMIT-partial;
+  }
+  return {limit:maxBytes,projected,reserve,fits:projected+reserve<=maxBytes};
+}
 
 export function canonicalNativeProgress(value) {
   if (!exact(value,'phase,sessionId,turnId,partial') || !['accepted','running','unknown','failed','cancelled','returned'].includes(value.phase)
@@ -381,6 +400,9 @@ export function createWorkbenchExecutionLedger({ storage, namespace, projectId, 
             || unresolved.includes(row.state) && sameWorkbenchStep(row.input.target, record.input.target))) {
           throw Error('MODEL_EXECUTION_CHECK_FIRST');
         }
+        // Check again under the same exclusive lock as the append. Nothing
+        // is dispatched if a concurrent tab used the remaining headroom.
+        if(!workbenchLedgerEstimate(records,record).fits)throw Error('MODEL_LEDGER_RESERVE');
         records.push(record);
         return record;
       }, verify);

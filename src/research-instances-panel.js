@@ -14,6 +14,14 @@ function ResearchInstancesPanel({
  const presetLibrary=React.useMemo(()=>flowOutputRequirementsCore.createOutputRequirementsPresets({
   storage,namespace,withLock,
  }),[storage,namespace]);
+ const studyDefaults=React.useMemo(()=>flowOutputRequirementsCore.createStudyDefaults({storage,namespace,withLock}),[storage,namespace]);
+ const [skipSeed,setSkipSeed]=React.useState('');
+ const [,refreshSeed]=React.useReducer(n=>n+1,0);
+ React.useEffect(()=>{
+  const update=e=>{if(e.key===studyDefaults.key)refreshSeed()};
+  eventWindow.addEventListener?.('storage',update);
+  return ()=>eventWindow.removeEventListener?.('storage',update);
+ },[studyDefaults]);
  const [reload,setReload]=React.useState(0),[info,setInfo]=React.useState(null),[source,setSource]=React.useState(''),[parent,setParent]=React.useState(''),[copyLegacy,setCopyLegacy]=React.useState(false),[selected,setSelected]=React.useState(''),[draft,setDraft]=React.useState(''),[draftBase,setDraftBase]=React.useState(''),[preview,setPreview]=React.useState(null),[ack,setAck]=React.useState(false),[busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[verdict,setVerdict]=React.useState('pass'),[batch,setBatch]=React.useState(null);
  const [useProjectTemplate,setUseProjectTemplate]=React.useState(false),[templateContext,setTemplateContext]=React.useState(null),[templateLoading,setTemplateLoading]=React.useState(false);const creationEpoch=React.useRef(0);
  const [findingsDrafts,setFindingsDrafts]=React.useState({});
@@ -47,7 +55,7 @@ function ResearchInstancesPanel({
  };
  const editorState=React.useRef({selected,draft,draftBase});editorState.current={selected,draft,draftBase};
  function sync(s){onOwnership?.(s.state.activeId!==null||!!s.state.queueState?.activeQueueId);if(current()){setInfo(s);const edit=editorState.current,r=s.state.instances.find(r=>r.id===edit.selected);if(r&&edit.draft===edit.draftBase){const text=graphDraft(r);setDraft(text);setDraftBase(text)}}}
- React.useEffect(()=>{if(recovery.current&&(recovery.current.projectId!==projectId||recovery.current.namespace!==store.getStorageKey()))recovery.current=null;token.live=true;busyRef.current=false;setInfo(null);setPreview(null);setAck(false);if(!recovery.current){setSelected('');setNodeId('');setDraft('');setDraftBase('')}setParent('');setSource('');setCopyLegacy(false);setUseProjectTemplate(false);setTemplateContext(null);setTemplateLoading(false);creationEpoch.current++;setBusy(false);setError('');setBatch(null);controller.initialize().then(s=>{if(current()){sync(s);if(recovery.current){const saved=recovery.current;recovery.current=null;setSelected(saved.selected);setDraft(saved.draft);const r=s.state.instances.find(r=>r.id===saved.selected);setDraftBase(r?graphDraft(r):saved.baseline);setError('已重新读取实例记录，编辑草稿仍保留；请核对当前版本，未重试保存或恢复许可。')}}}).catch(e=>{onOwnership?.(true);if(current())setError(e.message)});const invalidate=e=>{const namespace=store.getStorageKey();if(isWorkspaceRecoveryStatusKey(namespace,e.key)||e.key===flowOutputRequirementsCore.outputRequirementsPresetKey(namespace))return;if(e.key===null||e.key===namespace||e.key?.startsWith(namespace+':')){token.live=false;busyRef.current=false;setBusy(false);setPreview(null);setAck(false);setError('其他标签已改变数据，请刷新实例后核对；编辑草稿仍保留，未自动续跑。')}};eventWindow.addEventListener?.('storage',invalidate);return()=>{token.live=false;eventWindow.removeEventListener?.('storage',invalidate)}},[controller]);
+ React.useEffect(()=>{if(recovery.current&&(recovery.current.projectId!==projectId||recovery.current.namespace!==store.getStorageKey()))recovery.current=null;token.live=true;busyRef.current=false;setInfo(null);setPreview(null);setAck(false);if(!recovery.current){setSelected('');setNodeId('');setDraft('');setDraftBase('')}setParent('');setSource('');setCopyLegacy(false);setUseProjectTemplate(false);setTemplateContext(null);setTemplateLoading(false);creationEpoch.current++;setBusy(false);setError('');setBatch(null);controller.initialize().then(s=>{if(current()){sync(s);if(recovery.current){const saved=recovery.current;recovery.current=null;setSelected(saved.selected);setDraft(saved.draft);const r=s.state.instances.find(r=>r.id===saved.selected);setDraftBase(r?graphDraft(r):saved.baseline);setError('已重新读取实例记录，编辑草稿仍保留；请核对当前版本，未重试保存或恢复许可。')}}}).catch(e=>{onOwnership?.(true);if(current())setError(e.message)});const invalidate=e=>{const namespace=store.getStorageKey();if(isWorkspaceRecoveryStatusKey(namespace,e.key)||e.key===flowOutputRequirementsCore.outputRequirementsPresetKey(namespace)||e.key===studyDefaults.key)return;if(e.key===null||e.key===namespace||e.key?.startsWith(namespace+':')){token.live=false;busyRef.current=false;setBusy(false);setPreview(null);setAck(false);setError('其他标签已改变数据，请刷新实例后核对；编辑草稿仍保留，未自动续跑。')}};eventWindow.addEventListener?.('storage',invalidate);return()=>{token.live=false;eventWindow.removeEventListener?.('storage',invalidate)}},[controller]);
  async function selectTemplateMode(value){if(!confirmDiscard())return;const id=++creationEpoch.current;setUseProjectTemplate(value);setParent('');setCopyLegacy(false);setSource('');setPreview(null);setAck(false);setTemplateContext(null);if(!value){setTemplateLoading(false);return}setTemplateLoading(true);try{const c=await controller.projectTemplateContext(projectId);if(current()&&id===creationEpoch.current)setTemplateContext(c.templateAvailable===false?null:c)}catch(e){if(current()&&id===creationEpoch.current)setError('项目模板不可用：'+e.message)}finally{if(current()&&id===creationEpoch.current)setTemplateLoading(false)}}
  async function run(fn){if(busyRef.current||!current())return;busyRef.current=true;setBusy(true);setError('');try{await fn();if(current())sync(controller.snapshot())}catch(e){try{const raw=storage.getItem(store.getStorageKey()+':research-instances-v1');onOwnership?.(raw!==null&&(JSON.parse(raw).state.activeId!==null||!!JSON.parse(raw).state.queueState?.activeQueueId))}catch{onOwnership?.(true)}if(current()){setError(e.message+(e.message.includes('UNKNOWN')?'。写入结果未知，请保留草稿，刷新核对实例及版本，不要重复派生、保存或推进。':''));if(/UNKNOWN|STORAGE_CONFLICT/.test(e.message))token.live=false}}finally{if(life.current===token){busyRef.current=false;setBusy(false)}}}
  const verifyManualResultNavigation=React.useCallback((target,valid)=>controller.verifyNavigation(target,valid),[controller]);
@@ -57,11 +65,44 @@ function ResearchInstancesPanel({
   const key=JSON.stringify([target.namespace,target.projectId,target.paperId,target.instanceId,target.nodeId]);
   const hasDraft=d=>Boolean(d&&(d.text||d.sourceLabel||d.importRaw||d.replyRaw)
    &&(!guided||savedResultDrafts.current[key]!==JSON.stringify(d)));
+  function replyLabel(execution){
+    const channel=execution.input.execution?.channel;
+    return executionTargetsCore.executionChoiceLabel(execution.input.execution)+' · '
+      +(channel==='manual'?'手工登记 · ':channel==='automatic'?'自动执行回执 · ':'宿主回执 · ')+execution.input.requestId;
+  }
+  async function saveOriginal(execution,stillVisible) {
+    const channel=execution.input.execution?.channel;
+    const ids=[target.projectId,target.paperId,target.instanceId,target.nodeId];
+    const clean=()=>!hasDraft(modelDrafts.current[key])&&!store.editorDrafts?.read('result',ids)?.text;
+    const valid=()=>editCurrent()&&stillVisible()&&clean();
+    if(disabled||!valid()||!guided||!executing||channel==='manual'||execution.state!=='returned'
+       ||execution.mode!=='step'||execution.reply.finish!=='stop'||JSON.stringify(execution.input.target)!==JSON.stringify(target)){
+      throw Error('RESEARCH_RETURN_CHANGED');
+    }
+    const checked=await verifyManualResultNavigation(target,valid);
+    const basis=execution.basis;
+    const same=await prepareGuidedStepBasis(store,target,checked,verifyManualResultNavigation,basis?.range??null,valid,execution.input.requestId);
+    if(JSON.stringify(same.basis.upstream)!==JSON.stringify(basis?.upstream??[])
+      ||JSON.stringify(same.basis.revision)!==JSON.stringify(basis?.revision??null))throw Error('RESEARCH_RETURN_CHANGED');
+    const ctl=createInstanceManualResultsController({store,storage,projectId,withLock,verifyNavigation:verifyManualResultNavigation});
+    const view=await ctl.prepare({target,execution,text:execution.reply.answer,sourceLabel:replyLabel(execution)},{isCurrent:valid});
+    same.verify();
+    if(!valid()||view.record.text!==execution.reply.answer)throw Error('RESEARCH_RETURN_CHANGED');
+    const receipt=await ctl.confirm(view,{explicitConfirmation:true,isCurrent:valid});
+    if(!receipt?.committed)throw Error('INSTANCE_RESULTS_UNKNOWN');
+    if(valid()){
+      advanceTicket.current=null;
+      setResultSaved(true);
+      refreshGuidedProgress();
+      try{storage.setItem(target.namespace+':reviewing:'+JSON.stringify([target.projectId,target.paperId]),receipt.record.id)}catch{}
+      onViewSavedResults();
+    }
+    return receipt;
+  }
   function adopt(reply,execution){
    const previous=modelDrafts.current;
    if(disabled||!editCurrent()||execution?.state!=='returned'||JSON.stringify(reply.target)!==JSON.stringify(target)||hasDraft(previous[key]))return false;
-   const sourceLabel=executionTargetsCore.executionChoiceLabel(execution.input.execution)+' · '
-     +(execution.input.execution?.channel==='manual'?'手工登记 · ':'宿主回执 · ')+reply.requestId;
+   const sourceLabel=replyLabel(execution);
    const next={...previous,[key]:{target,text:reply.answer,sourceLabel,execution}};
    if(Object.keys(next).length>30||new TextEncoder().encode(JSON.stringify(next)).length>2*1024*1024)return false;
    modelDrafts.current=next;
@@ -70,7 +111,8 @@ function ResearchInstancesPanel({
   }
   return h(WorkbenchModelPanel,{workspaceRecovery:store.workspaceRecovery,key:JSON.stringify(target),...model,target,
    verifyNavigation:verifyManualResultNavigation,disabled,
-   existingDraft:hasDraft(manualResultDrafts[key]),
+   existingDraft:hasDraft(manualResultDrafts[key]),onSaveOriginal:guided&&executing?saveOriginal:null,
+   compareDraft:hasDraft(manualResultDrafts[key])?manualResultDrafts[key].text:null,
    onAdopt:adopt,paperText:guided?paper?.document?.text:undefined,pdfText:guided?paper?.document?.pdfText:undefined,
    savedRequestId:step?.value?.execution?.input.requestId,revisionId:step?.revision?.id,
    question:guided?goal:'',requirementsSnapshot:flowOutputRequirementsCore.currentOutputRequirements(row),requirementsVersion:flowOutputRequirementsCore.currentOutputRequirements(row).version,
@@ -160,7 +202,7 @@ function ResearchInstancesPanel({
    setShowRecord(false);
   }
  }
- function reviewCommitted(receipt){try{if(receipt?.committed!==true)return;const r=receipt.record,t=r?.binding?.target,x=nextDrafts.current;if(!t||t.namespace!==store.getStorageKey()||t.projectId!==x.projectId||t.instanceId!==x.selected)return;const k=JSON.stringify([t.namespace,t.projectId,t.paperId,t.instanceId,t.nodeId]),d=x.reviewDecisionDrafts[k];if(!d||JSON.stringify(d.target)!==JSON.stringify(t)||d.reason!==r.reason||d.decision!==r.decision)return;if(d.decision==='revoked'){if(d.previousDecisionId!==r.previousDecisionId)return}else if(JSON.stringify([...d.selectedRecordIds].sort())!==JSON.stringify(r.upstream.map(v=>v.id).sort()))return;savedReviewDrafts.current[k]=JSON.stringify(d)}catch{ /* no saved status inferred from incomplete receipt */ }}
+ function reviewCommitted(receipt){try{if(receipt?.committed!==true)return;const r=receipt.record,t=r?.binding?.target,x=nextDrafts.current;if(!t||t.namespace!==store.getStorageKey()||t.projectId!==x.projectId||t.instanceId!==x.selected)return;const k=JSON.stringify([t.namespace,t.projectId,t.paperId,t.instanceId,t.nodeId]),d=x.reviewDecisionDrafts[k];if(!d||JSON.stringify(d.target)!==JSON.stringify(t)||d.reason!==r.reason||d.decision!==r.decision||r.purpose&&r.purpose!==(d.purpose??'research'))return;if(d.decision==='revoked'){if(d.previousDecisionId!==r.previousDecisionId)return}else if(JSON.stringify([...d.selectedRecordIds].sort())!==JSON.stringify(r.upstream.map(v=>v.id).sort()))return;savedReviewDrafts.current[k]=JSON.stringify(d)}catch{ /* no saved status inferred from incomplete receipt */ }}
 
  function navigateInstanceNext(n,verify,receipt){if(!canNext(receipt))return false;verify();const x=nextDrafts.current,r=x.local.find(r=>r.id===n.instanceId&&r.projectId===x.projectId&&r.sourcePaperId===n.paperId);if(!r)return false;const guard=()=>{if(!canNext(receipt))throw Error('INSTANCE_NEXT_DRAFT_CHANGED');verify()};if(x.onNextPaper?.(n,guard)!==true)return false;guard();editorEpoch.current++;setSelected(r.id);setNodeId(n.nodeId||'');const d=graphDraft(r);setDraft(d);setDraftBase(d);setBatch(null);return true}
  React.useEffect(()=>{if(!Object.values(findingsDrafts).some(d=>d.resultId||d.conclusion||d.quote||d.locator)&&!Object.values(suggestionInputs).some(Boolean)&&!Object.values(suggestionGoals).some(Boolean)&&!Object.values(suggestionRequests).some(Boolean)&&!Object.values(reviewDecisionDrafts).some(s=>s.reason||s.selectedRecordIds.length||s.previousDecisionId)&&!Object.values(downstreamSelections).some(s=>s.ids.length||s.decisionIds?.length)&&!Object.values(manualResultDrafts).some(s=>s.text||s.sourceLabel||s.importRaw||s.replyRaw)&&!Object.values(discussionSessions).some(s=>s.text||s.importRaw||s.rounds.length))return;const guard=e=>{e.preventDefault();e.returnValue=''};eventWindow.addEventListener?.('beforeunload',guard);const leave=e=>{if(e.defaultPrevented||e.detail?.namespace!==store.getStorageKey()||!['project','slot'].includes(e.detail.kind))return;try{if(eventWindow.confirm?.('外部建议或讨论需求仍仅在本页内存，尚未保存为实例版本。离开可能丢失，请先复制另存；仍要继续吗？')!==true)e.preventDefault()}catch{e.preventDefault()}};eventDocument?.addEventListener?.('prism-planning-leave',leave);return()=>{eventWindow.removeEventListener?.('beforeunload',guard);eventDocument?.removeEventListener?.('prism-planning-leave',leave)}},[findingsDrafts,suggestionInputs,suggestionGoals,suggestionRequests,discussionSessions,manualResultDrafts,downstreamSelections,reviewDecisionDrafts,store]);
@@ -205,13 +247,25 @@ function ResearchInstancesPanel({
   if(!guided)return;
   onPlanReady?.(Boolean(scopeReady&&boundToPaper&&info&&savedVersion&&!editorDirty));
  },[guided,scopeReady,boundToPaper,info,savedVersion?.sha256,editorDirty,onPlanReady]);
+ let ruleView=null;
+ if(guided&&projectId)try{ruleView=studyDefaults.read(projectId)}catch{}
+ const seed=ruleView?.preferred;
+ const seedKey=seed?JSON.stringify([projectId,paper?.id,seed.projectId,seed.version]):'';
+ function initialRules(){
+   return seed?h('div',{className:'studio-seed'},
+     h('label',null,h('input',{type:'checkbox',checked:skipSeed!==seedKey,disabled:formDisabled,
+       onChange:e=>setSkipSeed(e.target.checked?'':seedKey)}),'带入'+(seed.projectId?'项目':'个人')+'默认要求'),
+     h('details',null,h('summary',null,'查看将复制的要求'),h('pre',{className:'studio-preserve'},seed.text))):
+     !ruleView?h('p',{role:'alert'},'未能读取默认要求，本次将从空要求开始。'):null;
+ }
  function createGuidedPlan(){
   if(formDisabled||!scopeReady||!paper||editorDirty)return;
   const paperId=paper.id;
   return run(async()=>{
-   const p=await controller.prepare({projectId,paperId,freshResearch:true});
+   const initialRequirements=seed&&skipSeed!==seedKey?seed.text:'';
+   const p=await controller.prepare({projectId,paperId,freshResearch:true,initialRequirements});
    if(!editCurrent())return;
-   await controller.confirm(p,editCurrent);
+   await controller.confirm(p,()=>editCurrent()&&(!ruleView||studyDefaults.read(projectId).raw===ruleView.raw));
    if(!editCurrent())return;
    const created=controller.snapshot().state.instances.find(item=>item.id===p.instanceId);
    if(!created)throw Error('INSTANCE_MISSING');
@@ -470,7 +524,7 @@ function ResearchInstancesPanel({
    step?.judgment?.decision==='returned'?guidedButton('前往返修步骤',()=>selectGuidedNode(step.judgment.binding.reviewTarget),{primary:true}):null,
    node.kind==='work'?accountModelPanel(target,formDisabled||!canRun,step):guidedReviewModel(target,step),
    node.kind==='review'&&typeof InstanceReviewDecisionPanel==='function'
-    ?h(InstanceReviewDecisionPanel,{store,target,verifyNavigation:verifyManualResultNavigation,disabled:formDisabled||!step||Boolean(step.blocked.length),paper,drafts:reviewDecisionDrafts,onDrafts:setReviewDecisionDrafts,onNextNavigate:navigateInstanceNext,canNextNavigate:canNext,onReviewCommitted:receipt=>guidedCommit(receipt,true),nodeNames:Object.fromEntries(form.nodes.map(item=>[item.id,item.name]))}):null,
+    ?h(InstanceReviewDecisionPanel,{store,target,guided:true,verifyNavigation:verifyManualResultNavigation,disabled:formDisabled||!step||Boolean(step.blocked.length),paper,drafts:reviewDecisionDrafts,onDrafts:setReviewDecisionDrafts,onNextNavigate:navigateInstanceNext,canNextNavigate:canNext,onReviewCommitted:receipt=>guidedCommit(receipt,true),nodeNames:Object.fromEntries(form.nodes.map(item=>[item.id,item.name]))}):null,
    node.kind==='work'?h(React.Fragment,null,
     guidedButton(recordOpen?'收起结果登记':'登记已有答复',()=>setShowRecord(!recordOpen)),
     h('div',{hidden:!recordOpen,className:'prism-record'},
@@ -482,16 +536,16 @@ function ResearchInstancesPanel({
   h('h2',{tabIndex:-1,className:planning?'studio-sr-only':'prism-stage-heading','data-studio-heading':''},planning?'研究步骤':'执行与复核'),
    !info?h('p',{role:'status'},'正在读取研究计划。'):
    !visibleRow||!row?h('section',{className:'studio-next-step'},studioIcon(prismUi.ClipboardList,24),
-    h('div',null,h('h3',null,'为「'+paper.title+'」创建研究计划'),h('p',{className:'prism-muted'},'从两步研究和一次人工复核开始。可以增删、调整步骤，不会自动发给模型。')),
+    h('div',null,h('h3',null,'为「'+paper.title+'」创建研究计划'),h('p',{className:'prism-muted'},'从两步研究和一次人工复核开始。可以增删、调整步骤，不会自动发给模型。'),planning?initialRules():null),
     planning?guidedButton('创建研究计划',createGuidedPlan,{primary:true,disabled:formDisabled,id:'guided-create-plan'}):guidedButton('前往研究计划',()=>onNavigate('planning'),{primary:true})):
-   !boundToPaper?h(React.Fragment,null,h('p',{role:'status'},'项目或论文已更新。可为当前版本新建计划，旧计划仍可在更多研究工具查看。'),planning?guidedButton('为当前版本创建计划',createGuidedPlan,{primary:true,disabled:formDisabled||editorDirty}):guidedButton('前往研究计划',()=>onNavigate('planning'),{primary:true})):
+   !boundToPaper?h(React.Fragment,null,h('p',{role:'status'},'项目或论文已更新。可为当前版本新建计划，旧计划仍可在更多研究工具查看。'),planning?initialRules():null,planning?guidedButton('为当前版本创建计划',createGuidedPlan,{primary:true,disabled:formDisabled||editorDirty}):guidedButton('前往研究计划',()=>onNavigate('planning'),{primary:true})):
    !form?h('p',{role:'alert'},'请在更多研究工具中修正步骤配置。原草稿仍在。'):
    h(React.Fragment,null,
     scopedInstances.length>1?h('label',null,'研究计划',h('select',{value:selected,onChange:event=>chooseGuidedInstance(event.target.value)},scopedInstances.map((item,index)=>h('option',{key:item.id,value:item.id},'计划 '+(index+1)+' · '+new Date(item.createdAt).toLocaleDateString('zh-CN'))))):null,
     planning&&previousFlowDraft&&previousFlowDraft.base!==flowBase(row)?h('details',null,h('summary',null,'查看旧版本步骤草稿'),h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},previousFlowDraft.text)):null,
     questionEditor(),
     h('div',{className:'prism-actions studio-plan-actions'},
-     h(FlowOutputRequirements,{key:row.id,snapshot:flowOutputRequirementsCore.currentOutputRequirements(row),drafts:store.editorDrafts,draftScope:flowScope(row),presetLibrary,
+     h(FlowOutputRequirements,{key:row.id,snapshot:flowOutputRequirementsCore.currentOutputRequirements(row),drafts:store.editorDrafts,draftScope:flowScope(row),presetLibrary,studyDefaults,projectId,refreshSeed,
       disabled:formDisabled,onSave:async (text,expectedVersion)=>{
        const target=suggestionTarget(savedVersion.nodes[0].id);
        const version=editorEpoch.current;
