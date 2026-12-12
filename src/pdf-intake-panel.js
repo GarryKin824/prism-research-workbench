@@ -13,6 +13,9 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
  const epoch=React.useRef(0),controller=React.useRef(null),sourceRead=React.useRef(null),mounted=React.useRef(true),host=React.useRef(null),current=React.useRef(null),flight=React.useRef(false),choice=React.useRef(0);
  const [queue,setQueue]=React.useState(null),[paperTitle,setPaperTitle]=React.useState('');
  const studio=guided&&!onPrepared,reviewTitle=React.useRef(null);
+ const proposedTitle=React.useMemo(()=>studio&&preview?.payload.pageSpans?
+   studioCore.suggestStudyCitation({text:preview.payload.text,pdfText:{pageSpans:preview.payload.pageSpans}})?.fields?.title:null,
+   [studio,preview]);
  React.useLayoutEffect(()=>{onStaging?.(!!(queue||preview||busy))},[onStaging,queue,preview,busy]);
  React.useLayoutEffect(()=>{if(preview&&studio)reviewTitle.current?.focus()},[preview,studio]);
  function stage(file,local=false){
@@ -131,7 +134,10 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
      studio?studioAction(prismUi.X,'取消预览',cancelStudio,{disabled:busy,variant:'ghost'}):null),
     studio&&keepOriginal?h(StudioIntakeSpace,{store,size:preview.payload.metadata.byteLength,hash:preview.payload.metadata.pdfSha256}):null,
     studio?h('label',null,'论文标题',h('input',{type:'text',maxLength:500,value:paperTitle,required:true,disabled:busy,
-      onChange:e=>setPaperTitle(e.target.value)})):null,
+      onChange:e=>{setPaperTitle(e.target.value);setAck(false)}})):null,
+    studio&&proposedTitle&&paperTitle!==proposedTitle?h('div',{className:'studio-guess-title'},
+      h('small',null,'首页题名候选'),h('p',null,proposedTitle),
+      studioAction(prismUi.PencilLine,'填入首页题名',()=>{setAck(false);setPaperTitle(proposedTitle)},{variant:'ghost',disabled:busy})):null,
     h('p',null,'已检查 '+preview.payload.metadata.pagesRead+' / '+preview.payload.metadata.pages+' 页 · '+(preview.payload.pageSpans?.length??'—')+' 页有保存的文字 · '+preview.payload.text.length.toLocaleString()+' 字符。页码为 PDF 文件内顺序。'),
     preview.payload.metadata.truncated?h('p',{role:'alert'},'提取达到保存上限。仅保存已提取部分；外部原件请保留。'):null,
     preview.payload.pageSpans?.length<preview.payload.metadata.pagesRead?h('p',null,'有页未保留文字，可能为空白、图像页或达到提取上限；未做 OCR。'):null,
@@ -143,6 +149,7 @@ function PdfIntakePanel({store,paper,disabled=false,scopeToken='',onExport=null,
     h('div',{className:'prism-actions'},guidedButton(attaching?'预览挂接':'导入正文',confirm,{primary:true,disabled:!ack||busy||disabled||(studio&&!paperTitle.trim())}))):null,
    outcome?h('div',{'data-testid':'pdf-import-outcome'},
     h('p',{role:'status'},outcome.persistence.saved?('正文已导入。'+(outcome.originalSaved===true?' PDF 原件已核对并保存在原件库。':outcome.originalSaved===false?' 原件未确认保存，请保留原文件并检查原件库。':'')):outcomeMessage(outcome.persistence)),
+    studio?h('p',{className:'prism-muted'},'在论文库选择「核对书目」，可从 PDF 首页补入作者、年份和 DOI。'):null,
     studio?studioAction(prismUi.Plus,'再导入一篇',()=>setOutcome(null),{variant:'ghost',disabled:busy||disabled}):null,
     guidedHelp('导入详情',h(React.Fragment,null,details(outcome.payload),
      button('下载当前内存基础档案',()=>onExport(),typeof onExport!=='function')))):null,

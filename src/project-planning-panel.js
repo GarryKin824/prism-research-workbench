@@ -9,7 +9,9 @@ function ProjectPlanningPanel({store,onProject,onApplied,projectChooser=null,sel
  const paperBinding=row=>row?JSON.stringify([row.id,row.title,row.document?.sha256??null]):null;
  const mayJoin=!!(guided&&!head&&selectedPaper);
  const joining=mayJoin&&joinPaper===paperBinding(selectedPaper);
- const pendingJoin=React.useRef(null),goalField=React.useRef(null);
+ const pendingJoin=React.useRef(null),goalField=React.useRef(null),creating=React.useRef(false);
+ const joinBinding=React.useRef(null);
+ joinBinding.current=joining?paperBinding(selectedPaper):null;
  React.useEffect(()=>{if(!joining&&joinPaper)setJoinPaper(null)},[selectedPaper?.id,head?.sha256]);
  async function linkNewProject(id,row,revision) {
   const link=createProjectLibraryController({store,storage:localStorage,withLock:lock});
@@ -113,17 +115,37 @@ function ProjectPlanningPanel({store,onProject,onApplied,projectChooser=null,sel
    onFieldError:goalAnnouncement.say,onChange:e=>{invalidate();setSaveStatus('');setTitle(e.target.value)}}),
   h(PrismRequiredText,{key:projectId+':goal',as:'textarea',label:'项目目标',name:'goal',inputRef:goalField,placeholder:'你想核对什么判断？需要比较哪些对象和时期？',message:'请输入研究目标。',rows:4,maxLength:12000,disabled:locked,value:goal,
    onFieldError:goalAnnouncement.say,onChange:e=>{invalidate();setSaveStatus('');setGoal(e.target.value)}}),
-  h('div',{className:'prism-actions'},h('button',{type:'submit',className:!head?'prism-primary':undefined,disabled:locked},head?'预览目标更新':'预览创建项目')))
+  !head&&!preview?h('p',{className:'prism-muted'},joining?'在本机创建项目，并加入勾选的论文。不会发送模型请求。':'仅在本机保存项目，稍后可以加入论文。'):null,
+  h('div',{className:'prism-actions'},!head&&!preview?
+   studioAction(prismUi.FolderPlus,joining?'创建项目并加入论文':'在本机创建项目',createHere,
+    {disabled:locked||!title.trim()||!goal.trim(),className:'prism-primary','data-testid':'project-create-here'}):null,
+   h('button',{type:'submit',variant:head?'outline':'ghost',disabled:locked},head?'预览目标更新':'预览创建项目')))
   :h(React.Fragment,null,h('label',null,'项目标题',h('input',{'aria-label':'项目标题',style:field,maxLength:500,disabled:locked,value:title,onChange:e=>{invalidate();setTitle(e.target.value)}})),
    h('label',null,'研究目标、范围与限制',h('textarea',{'aria-label':'项目目标',style:field,maxLength:12000,disabled:locked,value:goal,onChange:e=>{invalidate();setGoal(e.target.value)}})),
    h('button',{type:'button',disabled:locked||!title.trim()||!goal.trim(),onClick:()=>prepare({kind:'goal',title,goal})},head?'预览目标更新':'预览创建项目'));
- function savePreview(){
+ // Local creation may use the concise form itself as confirmation. Editing
+ // an existing project, applying a template and sending remain separate.
+ function createHere(){
+  if(creating.current||!guided||head||projectId||locked||preview||!title.trim()||!goal.trim())return;
+  const start=formBinding,source=joining?selectedPaper:null;
+  const valid=()=>current()&&!disabledRef.current&&draftLive.current.formBinding===start&&paperBinding(source)===joinBinding.current;
+  creating.current=true;
+  setSaveStatus('');
   return run(async()=>{
+   const proposal=await ctl.prepare({...base(),kind:'goal',title,goal});
+   if(!valid()||proposal.record.kind!=='goal'||proposal.kind==='apply-project-template'||proposal.sharedUse||!proposal.projectId)
+    throw Error('项目或论文在创建时发生变化。请核对后重新创建。');
+   await commitProposal(proposal,source,valid);
+  }).finally(()=>{creating.current=false});
+ }
+ function savePreview(){
+  return run(()=>commitProposal(preview,guided&&!head&&preview.record.kind==='goal'?pendingJoin.current:null,current));
+ }
+ async function commitProposal(preview,source,valid){
    const applied=preview.kind==='apply-project-template',savedKind=preview.record.kind,id=preview.projectId,appliedPaper=preview.record.application?.paperId;
-   const source=guided&&!head&&savedKind==='goal'?pendingJoin.current:null;
    const admissible=()=>!source||joining&&paperBinding(source)===paperBinding(store.getSnapshot().papers.find(item=>item.id===source.id));
    if(!admissible())throw Error('待加入论文已变化，请重新核对项目预览。');
-   const s=await ctl.confirm(preview,()=>current()&&!disabledRef.current&&admissible());
+   const s=await ctl.confirm(preview,()=>valid()&&!disabledRef.current&&admissible());
    let linked=false;
    if(source){
     try{await linkNewProject(id,source,projectPlanningCore.latestProject(s.state,id).sha256);linked=true}
@@ -138,9 +160,8 @@ function ProjectPlanningPanel({store,onProject,onApplied,projectChooser=null,sel
     pendingJoin.current=null;setJoinPaper(null);if(linked)onMembershipChanged?.();
     projectHeading.current?.focus({preventScroll:true});
    }
-  });
  }
- return h('section',{'data-testid':'project-planning',className:guided?'prism-tile studio-project-plan':undefined,'data-new':guided&&!head,style:guided?undefined:{...box,marginBottom:20}},
+ return h('section',{id:'studio-plan-configuration','data-testid':'project-planning',className:guided?'prism-tile studio-project-plan':undefined,'data-new':guided&&!head,style:guided?undefined:{...box,marginBottom:20}},
   h('h2',{className:guided&&head?'studio-sr-only':undefined,ref:projectHeading,tabIndex:guided?-1:undefined},guided?(head?'项目':'新建项目'):'项目目标与总体步骤模板'),
   !guided?h('p',null,'可独立设置项目目标、模板和论文关联。'):null,
   !guided||(!head&&!!info?.state.projects.length)?projectSelect:null,error?h('p',{role:'alert'},error):null,!lock?h('p',{role:'alert'},'本环境缺少独占锁，暂无法保存项目。'):null,

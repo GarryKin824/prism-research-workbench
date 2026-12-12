@@ -36,18 +36,28 @@ function StudioDialog({name,children,onDismiss,beforeDismiss,className='',initia
     h('header',{className:'studio-dialog-top'},h('h2',{id},name),studioIconButton(prismUi.X,'关闭',()=>{if(guard.current?.()!==false)dialog.current.close()})),
     h('div',{className:'studio-dialog-body'},children),footer?h('footer',{className:'studio-dialog-foot'},footer):null);
 }
-function StudioFinder({papers,choices,onDismiss,onChoose}) {
+function StudioFinder({papers,choices,onDismiss,onChoose,store,project,paper,onJump,canSelectPaper}) {
+  const desk=useStudioDesk(store,project,papers,true);
   const [term,setTerm]=React.useState(''),[draft,setDraft]=React.useState('');
   const composing=React.useRef(false), id=React.useId();
   const index=React.useMemo(()=>paperLookupCore.createPaperLookup(papers),[papers]);
   const found=paperLookupCore.lookupPapers(index,{query:term,textFilter:'all'});
   const links=choices.filter(([,label])=>label.includes(term.trim()));
-  const paperRows=found.results.slice(0,40);
-  const options=[...paperRows.map(p=>['paper',p.title,prismUi.FileText,p.id]), ...links];
-  const run=item=>{if(item)onChoose(item)};
+  const matches=studioCore.findDeskItems(desk.rows,term,paper?.id);
+  const docs=found.results.slice(0,40).map(p=>['paper',p.title,prismUi.FileText,p.id,
+    p.snippet?p.snippet.label+' · '+p.snippet.text:null]);
+  const notes=matches.slice(0,40).map(item=>['entry',item.text.slice(0,110),prismUi.NotebookPen,
+    item.kind+':'+item.paperId+':'+(item.id||item.requestId||item.instanceId)+':'+(item.nodeId||''),item.label+' · '+item.title,item]);
+  const options=[...notes,...docs,...links];
+  const run=item=>{
+    if(!item)return;
+    if(['entry','paper'].includes(item[0])&&!canSelectPaper)return;
+    if(item[0]==='entry'){onDismiss();onJump(item[5]);return}
+    onChoose(item);
+  };
   return h(StudioDialog,{name:'搜索与跳转',className:'studio-finder',onDismiss},
     h(PrismSearch,{'aria-label':'在当前范围定位'},
-      h('label',{htmlFor:id},'论文标题、作者、正文或工具'),
+      h('label',{htmlFor:id},'论文、作者、原文、研究问题、判断或工具'),
       h('input',{id,name:'query',type:'search','data-first':'',value:draft,autoComplete:'off',autoCapitalize:'none',spellCheck:false,
         placeholder:'输入关键词',maxLength:200,
         onCompositionStart:()=>{composing.current=true},
@@ -57,14 +67,18 @@ function StudioFinder({papers,choices,onDismiss,onChoose}) {
           if(composing.current||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
           if(e.key==='Enter'||e.key==='ArrowDown'){
             e.preventDefault();
-            if(e.key==='Enter'&&options.length===1)run(options[0]);
-            else e.currentTarget.closest('dialog')?.querySelector('li button')?.focus();
+            if(e.key==='Enter'&&options.length===1&&!desk.loading)run(options[0]);
+            else e.currentTarget.closest('dialog')?.querySelector('li button:not(:disabled)')?.focus();
           }
         }})),
-    h('p',{className:'prism-muted',role:'status'},found.error?'请减少关键词。':options.length?
-      '当前范围 · '+found.results.length+' 篇论文'+(found.results.length>40?'，先显示前 40 篇':'')+' · '+links.length+' 个工具':'没有匹配。试试更短的关键词。'),
-    h('ul',{className:'studio-search-list'},options.map(item=>h('li',{key:item[3]||item[0]},
-      studioAction(item[2],item[1],()=>run(item),{variant:'ghost',className:'studio-flat'})))));
+    h('p',{className:'prism-muted',role:'status'},found.error?'请减少关键词。':desk.loading?'正在查找项目研究记录…':options.length?
+      [term.trim()&&project?matches.length+' 条研究记录':'',found.results.length+' 篇论文',links.length+' 个工具',
+        matches.length>40||found.results.length>40?'各显示前 40 条':''].filter(Boolean).join(' · '):'没有匹配。试试更短的关键词。'),
+    desk.error?h('p',{className:'studio-warning'},'当前无法读取部分记录，暂时只搜索论文与工具。'):null,
+    h('ul',{className:'studio-search-list',onKeyDown:studioDirection},options.map((item,i)=>h('li',{key:item[3]||item[0]},
+      studioAction(item[2],h('span',null,item[1],item[4]?h('small',null,item[4]):null),()=>run(item),
+       {variant:'ghost',className:'studio-flat',disabled:!canSelectPaper&&['paper','entry'].includes(item[0]),
+        onKeyDown:e=>{if(i===0&&e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();e.currentTarget.closest('dialog').querySelector('input[type=search]')?.focus()}}})))));
 }
 function StudioStorageIndicator({recovery,open}) {
   const state=React.useSyncExternalStore(recovery.subscribe,recovery.getSnapshot,recovery.getSnapshot);
@@ -79,8 +93,14 @@ function StudioStorageIndicator({recovery,open}) {
        'data-warn':state.phase==='error'||!!full,title:'查看本机副本和恢复选项'});
 }
 function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,modelStatus,area,destination,onNavigate,
-  onShortcut,onArchive,onRestore,onProject,canRead,canSelectPaper,scopeStatus,children,position}) {
-  const [collapsed,setCollapsed]=React.useState(false), [narrow,setNarrow]=React.useState(false);
+  onShortcut,onArchive,onRestore,onProject,onJump,canRead,canSelectPaper,scopeStatus,children,position}) {
+  const [preferences,setPreferences]=React.useState(()=>studioSettings(store));
+  function savePreferences(next) {
+    try{localStorage.setItem(store.getStorageKey()+':studio-preferences',JSON.stringify(next))}catch{return false}
+    if(preferences.collapsed!==next.collapsed)setCollapsed(next.collapsed);
+    setPreferences(next);return true;
+  }
+  const [collapsed,setCollapsed]=React.useState(preferences.collapsed), [narrow,setNarrow]=React.useState(false);
   const [navigationOpen,setNavigationOpen]=React.useState(false), [modal,setModal]=React.useState('');
   const frame=React.useRef(null), sidebar=React.useRef(null), toggle=React.useRef(null), navId=React.useId();
   const connection={ready:'DeepSeek 账号已就绪','signed-out':'DeepSeek 待登录',unavailable:'DeepSeek 暂不可用',
@@ -141,9 +161,9 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
       'aria-label':label,title:off?(key==='reader'?'先选择一篇论文':'请先创建或选择项目'):label,disabled:!!off}));
   const hasPopover=typeof HTMLElement!=='undefined'&&'showPopover' in HTMLElement.prototype;
   return h('div',{ref:frame,className:'prism-frame studio-frame','data-tool':tools.some(([key])=>key===destination),'data-compact':shrink,
-    'data-narrow':narrow,'data-open':navigationOpen,onKeyDown:e=>{
+    'data-density':preferences.density,'data-narrow':narrow,'data-open':navigationOpen,onKeyDown:e=>{
       if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||modal||e.target.closest?.('dialog'))return;
-      if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){
+      if(preferences.keys&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){
         e.preventDefault();openModal('find');
       }
     }},
@@ -164,8 +184,8 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
             }},h('option',{value:''},'共享论文库'),projects.map(p=>h('option',{key:p.id,value:p.id},p.title))),
             studioIcon(prismUi.ChevronsUpDown,15)),
           shrink?null:studioIconButton(prismUi.FolderPlus,'新建项目',()=>{if(onProject('',true))closeDrawer()},{disabled:!canSelectPaper})),
-        h('button',{className:'studio-quick',type:'button',variant:'ghost',title:'搜索与跳转 (Ctrl+K)','aria-label':'查找论文',
-          onClick:()=>openModal('find')},studioIcon(prismUi.Search,16),h('span',null,'搜索与跳转'),h('kbd',null,'Ctrl K')),
+        h('button',{className:'studio-quick',type:'button',variant:'ghost',title:preferences.keys?'搜索与跳转 (Ctrl+K)':'搜索与跳转','aria-label':'查找论文',
+          onClick:()=>openModal('find')},studioIcon(prismUi.Search,16),h('span',null,'搜索与跳转'),preferences.keys?h('kbd',null,'Ctrl K'):null),
         h('div',{className:'studio-nav-group'},
           h('h2',null,'工作区'),
           h(PrismTabStrip,{items:primary,active:area,onSelect:key=>{
@@ -178,6 +198,7 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
           h('h2',null,'当前范围',h('span',null,papers.length)),h('ul',null,papers.slice(0,6).map(paperButton)),
           papers.length>6?studioAction(prismUi.Search,'查找全部论文',()=>openModal('find'),{variant:'ghost'}):null):null,
         h('footer',{className:'studio-nav-footer'},
+          studioAction(prismUi.Settings2,h('span',null,'工作台偏好'),()=>openModal('preferences'),{className:'studio-nav-link',variant:'ghost',title:'工作台偏好','aria-label':'工作台偏好'}),
           studioAction(prismUi.Database,h('span',null,'备份与恢复'),()=>openModal('storage'),{className:'studio-nav-link',variant:'ghost',title:'备份与恢复','aria-label':'备份与恢复'}),
           studioAction(prismUi.CircleHelp,h('span',null,'使用指南'),()=>openModal('guide'),{className:'studio-nav-link',variant:'ghost',title:'使用指南','aria-label':'使用指南'})))),
     h('header',{className:'studio-top'},
@@ -200,7 +221,8 @@ function GuidedWorkspaceChrome({store,project,projects,paper,papers,onSelect,mod
     h('div',{className:'prism-main-surface'},children),
     store.workspaceRecovery?h(WorkspaceRecovery,{...store.workspaceOptions,store,recovery:store.workspaceRecovery,
       dialog:true,visible:modal==='local',onDismiss:()=>setModal('')}):null,
-    modal==='find'?h(StudioFinder,{papers,choices:commands,onDismiss:()=>setModal(''),onChoose:([key,,,id])=>{
+    modal==='preferences'?h(StudioPreferences,{preferences,save:savePreferences,onDismiss:()=>setModal('')}):null,
+    modal==='find'?h(StudioFinder,{store,project,paper,onJump,canSelectPaper,papers,choices:commands,onDismiss:()=>setModal(''),onChoose:([key,,,id])=>{
       setModal('');
       if(key==='paper') {if(canSelectPaper&&onSelect(id)!==false)shortcut('library')}
       else shortcut(key);

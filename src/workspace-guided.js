@@ -510,7 +510,7 @@ function GuidedResultTools({ items, active, onSelect, panes, actions }) {
       'aria-labelledby':tabPrefix+id,hidden:active!==id,tabIndex:active===id&&id==='saved'?0:undefined},panes[id])));
 }
 
-function GuidedResults({store,projectId,paper,active,onNavigate,onNotebook,planReady,currentPapers}) {
+function GuidedResults({store,deskJump,finishDeskJump,projectId,paper,active,onNavigate,onNotebook,planReady,currentPapers}) {
   const [summary,setSummary]=React.useState({state:'loading'});
   const [inspection,setInspection]=React.useState(null);
   const [sourceError,setSourceError]=React.useState('');
@@ -533,7 +533,7 @@ function GuidedResults({store,projectId,paper,active,onNavigate,onNotebook,planR
         return {...item,name,review:review?.record};
       })).sort((a,b)=>Date.parse(b.record.createdAt)-Date.parse(a.record.createdAt));
       const incomplete=Object.values(view.sources).some(state=>state==='unavailable'||state==='unknown')||instances.some(instance=>instance.quarantined.length);
-      setSummary({state:'ready',results,incomplete,sourceForResult:view.sourceForResult});
+      setSummary({state:'ready',projectId,paperId:paper.id,results,incomplete,sourceForResult:view.sourceForResult});
     }).catch(()=>{if(live)setSummary({state:'unavailable'})});
     return()=>{live=false};
   },[store,projectId,paper,active]);
@@ -580,7 +580,7 @@ function GuidedResults({store,projectId,paper,active,onNavigate,onNotebook,planR
         if(execution.outputRequirements?.text)parts.push('## 本次使用的流程输出要求',literal(execution.outputRequirements.text));
         parts.push(literal(source.submitted),'## 已保存答复',literal(record.text));
         if(execution.reply.finish==='max-tokens')parts.push('此答复达到输出上限，保存的是部分结果。');
-        if(review)parts.push('## 人工复核',({approved:'通过',returned:'退回',revoked:'撤销'})[review.decision],literal(review.reason));
+        if(review)parts.push('## 人工复核 · '+studioCore.studyReviewPurpose(review),({approved:'通过',returned:'退回',revoked:'撤销'})[review.decision],literal(review.reason));
         downloadReadingData(parts.join('\n\n')+'\n','PRISM-研究结果-'+execution.input.requestId+'.md','text/markdown;charset=utf-8');
       };
       setInspection({paper:source.paper,fragment:source.fragment,request:{current:mayReadOriginal,description,verify,download,parts:source.fragments}});
@@ -600,7 +600,7 @@ function GuidedResults({store,projectId,paper,active,onNavigate,onNotebook,planR
   }else{
     content=h(React.Fragment,null,
       summary.incomplete?h('p',{role:'status'},'有记录待核对，可在「更多结果工具」查看。'):null,
-      active?h(StudioResultDesk,{key:JSON.stringify([projectId,paper.id]),store,summary,paper,projectId,currentPapers,onInspect:inspectSource,onNotebook}):null);
+      active&&summary.projectId===projectId&&summary.paperId===paper.id?h(StudioResultDesk,{deskJump,finishDeskJump,key:JSON.stringify([projectId,paper.id]),store,summary,paper,projectId,currentPapers,onInspect:inspectSource,onNotebook}):null);
   }
   return h('section',{'data-testid':'guided-results'},content,
     sourceError?h('p',{role:'alert'},sourceError):null,

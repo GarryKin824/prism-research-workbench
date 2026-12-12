@@ -6,3 +6,5 @@ export * from './study-checks.mjs';
 export * from './study-output.mjs';
 export * from './study-docx.mjs';
 export * from './study-volumes.mjs';
+export * from './study-desk.mjs';
+export * from './study-citations.mjs';

@@ -7,8 +7,15 @@ const sampleCitation=Object.freeze({
   title:'Shade, light, and stream temperature responses to riparian thinning in second-growth redwood forests of northern California',
   journal:'PLOS ONE 16(2), e0246822',correction:'10.1371/journal.pone.0314295',
 });
-function citation(paper,draft) {
-  if (draft.evidence.some(item=>item.source.pdfOriginal?.sha256===example)) return sampleCitation;
+function citation(paper,draft,revision) {
+  const sample=draft.evidence.some(item=>item.source.pdfOriginal?.sha256===example);
+  if(revision&&!revision.changed&&revision.paperId===paper.id){
+    const sameDoi=revision.doi&&revision.doi.toLowerCase()===(sample?sampleCitation.doi:paper.metadata?.doi?.toLowerCase());
+    return {author:revision.authors.join(', '),year:revision.year?String(revision.year):'',title:revision.title,
+      doi:revision.doi,journal:sameDoi?(sample?sampleCitation.journal:paper.metadata?.publication??''):'',
+      correction:sample&&sameDoi?sampleCitation.correction:''};
+  }
+  if (sample) return sampleCitation;
   const {authors,year,doi,publication}=paper?.metadata??{};
   return {
     author:Array.isArray(authors)?authors.filter(s=>typeof s==='string').join(', '):'',
@@ -39,7 +46,7 @@ export function comparisonText(rows) {
   if(new Set(rows.map(r=>r.draft.paperId)).size<rows.length)lines.push('其中有同一论文的多条判断。');
   return lines.join('');
 }
-export function shareStudy({rows,papers,heading='研究笔记'}) {
+export function shareStudy({rows,papers,heading='研究笔记',citations=[]}) {
   const selected=rows.filter(row=>row.ready && row.draft.confirmed && row.draft.relation!=='pending'
     && row.checks?.length===row.draft.evidence.length && row.checks.length>0
     && row.checks.every(check=>check.status==='text-only'||check.status==='verified'&&check.pages?.length));
@@ -51,7 +58,7 @@ export function shareStudy({rows,papers,heading='研究笔记'}) {
     const {draft:d,checks}=row;
     const paper=papers.find(p=>p.id===d.paperId);
     if(!paper)throw Error('STUDY_SOURCE_CHANGED');
-    const cite=citation(paper,d);
+    const cite=citation(paper,d,citations.find(note=>note.paperId===paper.id));
     const key=d.paperId+':'+d.evidence[0].source.sha256;
     if(!refs.has(key))refs.set(key,{number:refs.size+1,cite});
     const {number}=refs.get(key);

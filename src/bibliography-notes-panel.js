@@ -1,4 +1,4 @@
-function BibliographyNotesPanel({store,paper,papers=[],projectId='',scopeToken=null,active=false,disabled=false,onSelect,guided=false}){
+function BibliographyNotesPanel({store,paper,papers=[],projectId='',scopeToken=null,active=false,disabled=false,onSelect,guided=false,open=false,onDismiss}){
  const lock=typeof globalThis.navigator?.locks?.request==='function'?(key,fn)=>globalThis.navigator.locks.request(key,{mode:'exclusive'},fn):undefined;
  const ctl=React.useMemo(()=>bibliographyNotesCore.createBibliographyNotesController({store,storage:localStorage,withLock:lock,checkScope:async(pid,id)=>{if(!pid)return;const c=createProjectLibraryController({store,storage:localStorage});await c.initialize();const s=await c.snapshot(pid);if(!s.paperIds.includes(id))throw Error('PAPER_NOT_LINKED')}}),[store]);
  const binding=JSON.stringify([store.getStorageKey(),projectId,paper?.id,scopeToken,active,disabled]),draftKey=JSON.stringify([store.getStorageKey(),projectId,paper?.id]);
@@ -20,9 +20,22 @@ function BibliographyNotesPanel({store,paper,papers=[],projectId='',scopeToken=n
  if(!paper||!active)return null;
  const original=bibliographyNotesCore.initialBibliographyFields(paper),saved=view?.binding===binding?view.record?.revisions.at(-1):null;
  let lookupRows=[],lookupError='';if(view?.binding===binding){try{ctl.assertCurrent();lookupRows=bibliographyNotesCore.lookupBibliographyNotes(papers,view.tags,lookup,tag)}catch{lookupError='整理记录或范围已变化，或查询超限（200字/32词，标签50字）；请刷新后核对。'}}
- function chooseResult(id){try{ctl.assertCurrent();if(!current()||view?.binding!==binding||!papers.some(p=>p.id===id))return;onSelect?.(id)}catch{setMessage('来源或整理记录已变化，请刷新。')}}
+ function chooseResult(id){try{ctl.assertCurrent();if(!current()||view?.binding!==binding||!papers.some(p=>p.id===id))return;if(onSelect?.(id)!==false&&guided)onDismiss?.()}catch{setMessage('来源或整理记录已变化，请刷新。')}}
+ if(guided){
+  if(!open)return null;
+  const replace=fields=>{drafts.current.set(draftKey,{fields});setDraft(fields);setPreview(null);setAck(false);setMessage('仅更新当前草稿。')};
+  const discard=()=>{
+    if(!document.defaultView.confirm('放弃本篇书目草稿？已保存的修订都将保留。'))return;
+    drafts.current.delete(draftKey);setDraft(JSON.parse(JSON.stringify(saved?.fields||original)));
+    setPreview(null);setAck(false);setMessage('已还原上次保存内容。');
+  };
+  const advanced=h('div',{className:'studio-citation-tools'},h('details',null,h('summary',null,'原始书目（不修改）'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify(original,null,2))),h('details',null,h('summary',null,'当前范围书目与标签检索'),h('p',null,'同时查找原始与已保存的人工标题/作者/标签；空格分词全部匹配。不搜索未保存草稿，不跨项目，不改变原始数据或DOI去重。'),h('label',null,'检索标题、作者或标签',h('input',{'aria-label':'检索人工书目与标签',value:lookup,maxLength:200,onChange:e=>setLookup(e.target.value)})),h('label',null,'筛选标签（精确匹配）',h('input',{'aria-label':'筛选人工标签',value:tag,maxLength:50,onChange:e=>setTag(e.target.value)})),lookupError?h('p',{role:'alert'},lookupError):h('p',{'data-testid':'bibliography-lookup-count'},'当前范围匹配 ',lookupRows.length,' 篇；输入条件不会自动切换论文。'),lookupRows.map(r=>h('article',{key:r.paperId,'data-bibliography-result':r.paperId,style:{borderTop:'1px solid '+palette.line}},h('p',null,'原始标题：',r.originalTitle),h('p',null,'原始作者：',r.originalAuthors.join('、')||'未保存'),r.manualTitle!==null?h(React.Fragment,null,h('p',null,'人工标题（未核验）：',r.manualTitle),h('p',null,'人工作者（未核验）：',r.manualAuthors.join('、')||'明确留空'),h('p',null,'人工标签：',r.tags.join('、')||'无'),r.sourceChanged?h('p',{role:'alert'},'原书目已变化，此人工整理尚未重新绑定核对。'):null):h('p',null,'此范围尚无人工整理。'),r.matchedFields.length?h('p',null,'命中字段：',r.matchedFields.join('、')):null,h('button',{disabled:busy,onClick:()=>chooseResult(r.paperId)},'查看此论文')))),h('details',null,h('summary',null,'人工整理单篇备份与恢复'),h('p',null,'只支持相同资料库、项目、论文及原书目绑定。恢复末版作为新修订，不搬入外部历史。旧应用忽略此独立数据，不会自动迁移/清空。100个范围记录，每篇20修订，总计2MiB，超限拒绝不截断。'),h('button',{disabled:!ready||!saved,onClick:download},'下载已保存人工整理备份'),h('textarea',{'aria-label':'粘贴人工整理备份',value:backup,onChange:e=>{setBackup(e.target.value);setPreview(null);setAck(false)}}),h('button',{disabled:!ready||!backup,onClick:restore},'预览备份末版为新修订')));
+  return h(StudioCitationEditor,{key:draftKey,paper,papers,projectId,view,saved,original,
+   draft,preview:preview?.binding===binding?preview:null,ready,dirty,canSave:!!lock&&capable,
+   busy,ack,setAck,edit,replace,prepare,save,message,reload:load,discard,advanced,onDismiss});
+ }
  return h('section',{'data-testid':'bibliography-notes',style:box},h('h3',null,guided?'书目笔记':'人工书目修正与标签'),guided?h(React.Fragment,null,h('p',{className:'prism-muted'},projectId?'当前项目 · 人工书目与标签':'共享论文库 · 人工书目与标签'),guidedHelp('适用范围与备份',h(React.Fragment,null,h('p',null,projectId?'仅当前项目范围':'仅共享基础库范围','。人工值未核验，独立保存，不替换原始元数据、DOI身份、检索结果或研究证据；其他项目不继承。'),h('p',null,'人工整理在本面板的书目联合检索中可查，不改顶部原论文名称、通用全文检索或DOI身份。旧基础备份不包含本模块；新版项目便携备份v4包含已保存整理历史，也可单独导出每篇备份。')))):h(React.Fragment,null,h('p',null,projectId?'仅当前项目范围':'仅共享基础库范围','。人工值未核验，独立保存，不替换原始元数据、DOI身份、检索结果或研究证据；其他项目不继承。'),h('p',null,'人工整理在本面板的书目联合检索中可查，不改顶部原论文名称、通用全文检索或DOI身份。旧基础备份不包含本模块；新版项目便携备份v4包含已保存整理历史，也可单独导出每篇备份。')),
- 
+
  h('button',{disabled:busy,onClick:load},'刷新整理记录（保留草稿）'),h('button',{disabled:!ready||!dirty,onClick:()=>{drafts.current.delete(draftKey);setDraft(JSON.parse(JSON.stringify(saved?.fields||original)));setPreview(null);setAck(false);setMessage('已放弃本篇当前范围草稿，采用已保存值或原始值；没有写入。')}},'放弃本篇草稿，采用已保存值'),!lock?h('p',{role:'alert'},'缺少 Web Locks，不能保存。'):null,!capable?h('p',{role:'alert'},'当前宿主缺少草稿离开保护能力，仅可读取，不能编辑保存。'):null,
  h('details',null,h('summary',null,'原始书目（不修改）'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify(original,null,2))),
  saved?h('div',{'data-testid':'saved-bibliography'},h('p',null,'当前人工修订 v',saved.version,' · ',saved.savedAt,' · ',saved.origin===bibliographyNotesCore.bibliographyOrigin(paper)?'原书目绑定一致':'原书目已变化，请重新核对'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify(saved.fields,null,2)),h('details',null,h('summary',null,'历史修订（只读）'),h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify(view.record.revisions,null,2)))):h('p',null,'此范围尚无已核验人工整理记录。'),

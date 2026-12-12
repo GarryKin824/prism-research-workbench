@@ -22,7 +22,7 @@ function StudioLibraryHeading({ready,count,project,create,tool,setTool,staged,bl
       project&&hasShared?'从共享论文库加入已有论文，或直接导入新资料。':'导入论文，阅读原文，整理可回查的研究判断。')),
     h('div',{className:'prism-actions'},
       resume?studioAction(prismUi.History,resume,()=>move(position.view),{disabled:blocked,variant:'ghost'}):null,
-      project?studioAction(prismUi.Settings2,'项目设置',()=>{if(move('planning'))requestAnimationFrame(()=>{
+      project?studioAction(prismUi.Settings2,'项目设置',()=>{if(move('settings'))requestAnimationFrame(()=>{
         const el=document.querySelector('[data-testid=studio-project-settings]');if(el){el.open=true;el.querySelector('summary')?.focus()}
       })},{disabled:blocked||staged}):
       studioAction(prismUi.FolderPlus,'新建项目',create,{disabled:blocked||staged||!canCreate}),
@@ -117,7 +117,7 @@ function StudioPdfQueue({queue,confirm,busy,cancel,progress,disabled}) {
       studioAction(prismUi.ScanText,busy?'提取中…':'信任并提取正文',confirm,{className:'prism-primary',disabled:busy||disabled}),
       studioAction(null,'取消',cancel,{variant:'ghost'})));
 }
-function GuidedLibraryTask({paper,project,persistence,ready,blocked,canOpen,canPlan,planReady,onRead,onNavigate,onNew}) {
+function GuidedLibraryTask({desk,citation,active,onJump,paper,project,persistence,ready,blocked,canOpen,canPlan,planReady,onRead,onNavigate,onNew}) {
   if(!ready||blocked)return h('p',{role:'status'},blocked?'基础档案需要核对。请保留原始资料并检查存储状态。':'正在核对项目关系…');
   if(!paper)return null;
   const doc=paper.document,pdf=doc?.pdfText,sample=paper.source?.includes(studioPublicPaper.sha256);
@@ -135,8 +135,9 @@ function GuidedLibraryTask({paper,project,persistence,ready,blocked,canOpen,canP
       studioAction(prismUi.BookOpen,'阅读论文',onRead,{disabled:!canOpen,className:'prism-primary','data-testid':'open-paper-reader'}),
       !project?studioAction(prismUi.FolderPlus,'用这篇建项目',onNew,{disabled:!canPlan}):
       studioAction(planReady?prismUi.CirclePlay:prismUi.ClipboardList,planReady?'继续研究':'规划研究',
-        ()=>onNavigate(planReady?'execution':'planning'),{disabled:!canPlan})),
-    project?.goal?h(React.Fragment,null,h('h4',null,'研究目标'),h('p',{className:'studio-goal'},project.goal)):null);
+        ()=>onNavigate(planReady?'execution':'planning'),{disabled:!canPlan}),
+      studioAction(prismUi.BookMarked,'核对书目',citation,{disabled:!canOpen,variant:'ghost','aria-haspopup':'dialog'})),
+    project?.id?h(StudioResume,{desk,active,paper,project,onJump,blocked:blocked||!canOpen}):null);
 }
 
 function StudioStudyExamples({onUse,disabled}) {

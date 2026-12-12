@@ -203,3 +203,26 @@
   padding-block:.75rem; border-block-start:var(--studio-border);
 }
 .prism-shell .studio-frame .studio-volume-row details { flex:1 1 14rem; }
+
+.prism-shell .studio-frame .studio-citation { inline-size:min(64rem,95vi); container:studio-cite / inline-size; }
+.prism-shell .studio-citation-panes { display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:1.5rem; align-items:start; }
+.prism-shell .studio-citation-panes > div { display:grid; grid-template-columns:minmax(0,1fr); gap:.7rem; }
+.prism-shell .studio-frame .studio-citation-panes :is(h3,h4,p) { margin:0; }
+.prism-shell .studio-frame .studio-citation-panes section:first-child,.prism-shell .studio-frame .studio-export-bib,
+.prism-shell .studio-frame .studio-guess-title { padding:1rem; background:var(--studio-paper); border-radius:var(--studio-radius); }
+.prism-shell .studio-frame .studio-citation-panes dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.4rem 1rem; }
+.prism-shell .studio-frame .studio-citation-panes dd { margin:0; overflow-wrap:anywhere; }
+.prism-shell .studio-frame .studio-citation-panes dt { color:var(--prism-muted); }
+.prism-shell .studio-frame .studio-citation :is(textarea,input:not([type=checkbox])) { inline-size:100%; }
+.prism-shell .studio-frame .studio-citation-id { display:grid; grid-template-columns:minmax(5rem,1fr) minmax(0,3fr); gap:.75rem; }
+.prism-shell .studio-frame .studio-citation pre { max-block-size:18rem; overflow:auto; font:inherit; background:var(--prism-panel); margin-block:.625rem; padding:.75rem; }
+.prism-shell .studio-frame .studio-guess-title { padding:.75rem 1rem; display:flex; gap:.5rem 1rem; align-items:center; flex-wrap:wrap; }
+.prism-shell .studio-frame .studio-guess-title p { flex:1 1 18rem; }
+.prism-shell .studio-frame .studio-export-bib label { display:flex; align-items:center; gap:.5rem; }
+@container studio-cite (max-width:44rem) {
+  .prism-shell .studio-frame .studio-citation-panes { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  .prism-shell .studio-frame .studio-citation-id { grid-template-columns:1fr; }
+}
+.prism-shell .studio-frame .studio-dois { display:grid; gap:.55rem; overflow-wrap:anywhere; }
+.prism-shell .studio-frame .studio-dois small { display:block; line-height:1.5; }
+.prism-shell .studio-frame .studio-dois button { white-space:normal; text-align:start; padding:.15rem .25rem; color:var(--prism-accent); max-inline-size:100%; overflow-wrap:anywhere; }

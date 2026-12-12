@@ -27,7 +27,17 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
   const lookup=id=>resolve(id).record;
   const privateFile=format==='json';
   const scope={storage:store.annotationStorage,namespace,projectId};
-  function titleOf(rows) {return studioCore.shareStudy({rows,papers:currentPapers(),heading:title})}
+  const [useRevisions,toggleRevisions]=React.useState(false);
+  function titleOf(rows,citations,include=useRevisions,heading=title) {
+    return studioCore.shareStudy({rows,papers:currentPapers(),heading,citations:include?citations:[]});
+  }
+  function revisedCitations(rows) {
+    const ids=rows.filter(r=>r.ready&&r.draft.confirmed).map(r=>r.draft.paperId);
+    const papers=currentPapers().filter(p=>ids.includes(p.id));
+    const raw=localStorage.getItem(namespace+':bibliography-notes-v1');
+    const entries=studioCore.citationNotes(raw,namespace,projectId,papers,{allowShared:true});
+    return {citations:studioCore.matchingCitations(entries,papers,ids),stale:entries.some(e=>e.changed)};
+  }
   async function inspect(download=false){
     if(flight.current)return;
     const op=new AbortController();flight.current=op;setBusy(true);warn('');
@@ -49,10 +59,16 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
         return {...row,ready:false,missingOrigin:true};
       });
       if(op.signal.aborted)return;
-      const preview=titleOf(rows);
-      const fingerprint=JSON.stringify(rows);
+      let metadata;
+      try{metadata=revisedCitations(rows)}
+      catch{metadata={citations:[],stale:true}}
+      const {citations,stale}=metadata;
+      const fingerprint=JSON.stringify([rows,metadata]);
+      const changed=download&&report?.fingerprint!==fingerprint;
+      const preview=titleOf(rows,citations,changed?false:useRevisions);
       if(!download||report?.fingerprint!==fingerprint) {
-        setReport({rows,preview,fingerprint});
+        if(changed)toggleRevisions(false);
+        setReport({rows,preview,fingerprint,citations,stale});
         if(download)warn('资料状态有变化，已更新预览。请核对后再下载。');
         return;
       }
@@ -85,9 +101,18 @@ function StudioShare({store,project,resolve,book,selection,currentPapers,onDismi
       !privateFile&&format!=='csv'?h('label',null,'稿件题目',
         h('input',{maxLength:150,value:title,disabled:busy||!report,onChange:e=>{
           const heading=e.target.value;setTitle(heading);
-          setReport({...report,preview:studioCore.shareStudy({rows:report.rows,papers:currentPapers(),heading})});
+          setReport({...report,preview:titleOf(report.rows,report.citations,useRevisions,heading)});
         }})):null),
     preview?h(React.Fragment,null,
+      !privateFile&&report.stale?h('p',{className:'studio-warning'},'部分书目修订已换版或暂时无法核对。这些条目沿用原始书目。'):null,
+      !privateFile&&report.citations.length?h('div',{className:'studio-export-bib'},
+        h('label',null,h('input',{type:'checkbox',checked:useRevisions,disabled:busy,onChange:e=>{
+          const include=e.target.checked;toggleRevisions(include);
+          setReport({...report,preview:titleOf(report.rows,report.citations,include)});
+        }}),'使用已保存的人工书目（',report.citations.length,' 篇）'),
+        h('details',null,h('summary',null,'查看范围与版本'),report.citations.map(r=>h('p',{key:r.paperId},
+          r.shared?'共享论文库':'当前项目',' · 第 ',r.version,' 版 · ',r.title,' · ',r.authors.join('、')||'无作者',
+          ' · ',r.year||'无年份',' · ',r.doi||'无 DOI')))):null,
       !privateFile&&preview.missingMetadata?h('p',{className:'studio-warning'},preview.missingMetadata+' 篇文献的作者、年份或 DOI 不全，保留现有字段。'):null,
       !privateFile&&invalid.length?h('details',{open:!preview.count},h('summary',null,'分享稿未纳入 '+invalid.length+' 条'),
         h('ul',null,invalid.map(row=>h('li',{key:row.draft.id},row.draft.judgment.slice(0,75),' · ',
@@ -136,7 +161,7 @@ function StudioJudgmentDetail({row,store,history,paper,resolve,currentPapers,onE
       onDismiss:()=>set(null),claim:draft.judgment,returnLabel:'返回判断'}):null);
 }
 
-function StudioNotebook({store,project,paper,papers,active,libraryRevision,scopeToken,currentPapers,onNavigate}) {
+function StudioNotebook({store,deskJump,finishDeskJump,project,paper,papers,active,libraryRevision,scopeToken,currentPapers,onNavigate}) {
   const projectId=project.id,namespace=store.getStorageKey();
   const [snapshot,setSnapshot]=React.useState(null),[refresh,reload]=React.useReducer(n=>n+1,0);
   const [message,say]=React.useState(''),[error,warn]=React.useState('');
@@ -182,6 +207,16 @@ function StudioNotebook({store,project,paper,papers,active,libraryRevision,scope
     if(dialog){if(!last.current)last.current=document.activeElement}
     else if(last.current){const el=last.current;last.current=null;if(el.isConnected)el.focus({preventScroll:true})}
   },[dialog]);
+  React.useEffect(()=>{
+    if(!active||deskJump?.view!=='notebook'||!snapshot||!finishDeskJump)return;
+    if(deskJump.projectId!==projectId||deskJump.paperId!==paper?.id){finishDeskJump(deskJump);return}
+    const d=getDraft(deskJump.id);
+    const row=studioCore.currentJudgments(snapshot.book).find(r=>r.draft.id===deskJump.id&&r.draft.paperId===deskJump.paperId);
+    if(deskJump.kind==='draft'&&d?.paperId===deskJump.paperId)begin(d);
+    else if(row&&row.revision===deskJump.revision)open({kind:'detail',row});
+    else warn('这条记录已换版或不在当前论文中。已保留原内容，请重新定位。');
+    finishDeskJump(deskJump);
+  },[active,deskJump,snapshot,projectId,paper?.id]);
   if(!active)return null;
   const missing=snapshot?snapshot.book.versions.some(v=>!visible(v.draft.paperId)):false;
   const hasRows=!!snapshot?.book.versions.length;

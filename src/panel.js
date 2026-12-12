@@ -62,7 +62,17 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
  const [intakeTool,setIntakeTool]=React.useState(guided?(snapshot.papers.length?'none':'pdf'):'text');
  const [projects,setProjects]=React.useState([]),projectChooser=React.useRef(null);
  const [pdfStaged,setPdfStaged]=React.useState(false);
- const [position]=React.useState(()=>guided?studioPosition(store):{});
+ const [morePlanTools,setMorePlanTools]=React.useState(false);
+ const [position,setPosition]=React.useState(()=>guided?studioPosition(store):{});
+ const [deskJump,setDeskJump]=React.useState(null);
+ const finishDeskJump=React.useCallback(item=>setDeskJump(old=>old===item?null:old),[]);
+ function openDeskItem(item){
+  if(!scopeReady||verificationBlocked||item.projectId!==projectContext?.id||
+    !scopedPapers.some(p=>p.id===item.paperId)||pdfStaged||intake||pending)return false;
+  if(!chooseWorkspacePaper(item.paperId)||!openWorkspaceShortcut(item.view,false))return false;
+  const {projectId,paperId,view,kind,id,requestId,instanceId,nodeId,revision,mode}=item;
+  setDeskJump({projectId,paperId,view,kind,id,requestId,instanceId,nodeId,revision,mode});return true;
+ }
  const tryPosition=React.useRef(true);
  function changeStudioProject(id,create=false,seed=null) {
   if(pdfStaged||intake||intakeFlight.current){setMessage('请先确认或取消当前导入。');return false}
@@ -75,6 +85,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
   return true;
  }
  const [resultTool,setResultTool]=React.useState('saved');
+ const [citationOpen,editCitation]=React.useState(false);
  const [bibliographyFormat,setBibliographyFormat]=React.useState('ris');
  const [planReady,setPlanReady]=React.useState(false);
  const [oversizeBackup,setOversizeBackup]=React.useState(null);
@@ -266,7 +277,8 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
   box.open=true;
   requestAnimationFrame(()=>box.querySelector('summary')?.focus());
  }
- function openWorkspaceShortcut(destination){
+ function openWorkspaceShortcut(destination,focus=true){
+  if(destination==='settings'){setMorePlanTools(true);destination='planning'}
   if(destination==='reader'&&!canReadPaper||['argument','notebook'].includes(destination)&&!projectContext?.id)return false;
   if((pdfStaged||intake)&&['library','search'].includes(destination)){setMessage('请先确认或取消当前文件导入。');return false}
   const next=['library','search','reader'].includes(destination)?'library':
@@ -277,6 +289,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
   requestAnimationFrame(()=>{
    const panel=stageRoot.current?.querySelector('#workspace-zone-'+next);
    const surface=stageRoot.current?.querySelector('.prism-main-surface');if(surface)surface.scrollTop=0;
+   if(!focus)return;
    const search=destination==='search'?panel?.querySelector('[data-testid=local-paper-query]'):null;
    const selector=destination==='reader'?'#prism-reader-title':'[data-prism-stage-heading]';
    const field=search||panel?.querySelector(selector)||panel;
@@ -325,8 +338,16 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
      rawSetSelected(position.paperId);return;
     }
   }
-  if(paper)rememberStudioPosition(store,key,paper,readerOpen?'reader':area==='results'?activeResult:area);
+  if(paper){
+   const next=readerOpen?'reader':area==='results'?activeResult:area;
+   // Reopening the library is not a deliberate change to the user's task.
+   if(next==='library'&&position.projectId===key&&position.paperId===paper.id)return;
+   rememberStudioPosition(store,key,paper,next);
+   setPosition({projectId:key,paperId:paper.id,view:next});
+  }
  },[guided,scopeReady,findingsProjectReady,verificationBlocked,paper?.id,projectContext?.id,readerOpen,area,activeResult]);
+ const projectDesk=typeof useStudioDesk==='function'?useStudioDesk(store,projectContext,scopedPapers,
+  guided&&area==='library'&&!readerOpen&&scopeReady&&!verificationBlocked):null;
  const paperLookup=h(LocalPaperLookupPanel,{guided,papers:scopedPapers,selectedId:paper?.id,scopeReady,onSelect:chooseWorkspacePaper});
  const workspace=h('div',{className:guided?'prism-column':undefined},
    !guided?h('header',{style:{marginBottom:12}},h('h1',{style:{fontWeight:500,fontSize:26,margin:'0 0 8px'}},'PRISM 工作台')):null,
@@ -343,13 +364,15 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
    h('div',{hidden:guided},h(WorkspaceContext,{store,paper,project:projectContext,modelStatus:candidateNamespace?modelStatus:'local',papers:scopedPapers,onContext:setContext,onSelect:id=>{if(!setSelected(id))return false;setEditing(null);setHandoff(null);return true}})),
    !guided?h('nav',{'aria-label':'研究工作台主导航',style:{display:'flex',flexWrap:'wrap',gap:8,margin:'16px 0'}},h('div',{role:'tablist','aria-label':'工作区域',style:{display:'flex',gap:8,flexWrap:'wrap'}},[['planning','项目规划'],['library','论文库'],['execution','执行工作台'],['results','研究成果'],['attention','待我处理']].map(([id,label],index,list)=>h('button',{key:id,id:'workspace-tab-'+id,role:'tab','aria-selected':area===id,'aria-controls':'workspace-zone-'+id,tabIndex:area===id?0:-1,type:'button',style:{...secondary,borderColor:area===id?'#eee':'#444',background:area===id?'#ededed':'#171717',color:area===id?'#080808':'#ededed'},onClick:()=>setArea(id),onKeyDown:e=>{let next;if(e.key==='ArrowRight')next=(index+1)%list.length;else if(e.key==='ArrowLeft')next=(index+list.length-1)%list.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=list.length-1;else return;e.preventDefault();setArea(list[next][0]);document.getElementById('workspace-tab-'+list[next][0])?.focus()}},label)))):null,
    !guided?h('p',{'data-testid':'navigation-boundary',style:{color:palette.muted}},'切换区域不会启动/停止研究任务，研究草稿保留；未确认的文件导入预览和在途导入会失效，需要重新选择。项目规划可独立于论文；单篇执行绑定所选论文。应用模板不会启动节点。'):null,
-  h('section',{id:'workspace-zone-planning',role:'tabpanel',tabIndex:guided&&area==='planning'?-1:undefined,className:guided?'prism-stage':undefined,'aria-labelledby':'workspace-tab-planning',hidden:area!=='planning','data-testid':'workspace-planning'},
+  h('section',{id:'workspace-zone-planning',role:'tabpanel',tabIndex:guided&&area==='planning'?-1:undefined,className:guided?'prism-stage':undefined,'aria-labelledby':'workspace-tab-planning',hidden:area!=='planning','data-testid':'workspace-planning','data-show-tools':morePlanTools||!!nodeJump},
    guided?h('h2',{tabIndex:-1,className:'prism-stage-heading','data-prism-stage-heading':''},'研究计划'):null,
+   guided&&projectContext?.id&&!nodeJump?studioAction(prismUi.Settings2,'计划选项',()=>setMorePlanTools(!morePlanTools),
+     {'aria-expanded':morePlanTools,'aria-controls':'studio-plan-configuration studio-plan-legacy',variant:'ghost'}):null,
    !verificationBlocked?h(ProjectPlanningPanel,{store,hostWorkbench,guided,projectChooser,selectedPaper:paper,onProject:(value,ready,list)=>{setProjects(list);setProjectContext(value);setFindingsProjectReady(ready)},onApplied:()=>{setLibraryRefresh(x=>x+1)},onMembershipChanged:()=>setMembershipRefresh(x=>x+1),onApplicationNavigate:navigateApplication,applicationScopeToken:JSON.stringify([area,paper?.id,projectScope.raw,scopeReady]),disabled:verificationBlocked||libraryOwned||snapshot.papers.some(p=>p.steps.some(s=>s.status==='running'))}):null,
    !guided?h('p',null,'项目模板应用后，各论文可独立调整步骤和 Prompt。'):null,
    guided&&projectContext?.id&&!paper?h('section',{className:'studio-next-step'},studioIcon(prismUi.LibraryBig,24),h('div',null,h('h3',null,'选择项目论文'),
    h('p',{className:'prism-muted'},scopedPapers.length?'选择论文后，可以设置研读问题和计划。':'加入已有论文，或从本机导入新论文。')),studioAction(prismUi.ArrowRight,'去论文库',()=>openWorkspaceShortcut('library'),{className:'prism-primary'})):null,
-   guidedDisclosure(guided?'共享论文流程与旧版配置':'当前论文的流程规划与覆盖调整',h(React.Fragment,null,libraryOwned?notice('跨论文队列已接管单篇自定义图；请在论文库队列区暂停/取消，避免并行编辑。'):null,planningPaper?h(React.Fragment,null,!scopeReady?h('p',{'data-testid':'planning-scope-pending',role:'status'},'项目范围待重新核验；此前论文的流程草稿仅保留查看，不能保存、运行或据此导航。未知或核验失败不会恢复权限。'):null,h(CustomWorkflowPanel,{key:planningPaper.id,store,paper:planningPaper,disabled:locked||!scopeReady||planningPaper.id!==paper?.id,active:area==='planning',sourceRefresh:libraryRefresh,navigationTarget:nodeJump,onNavigationDone:target=>setNodeJump(old=>old===target?null:old)})):notice('请先在论文库建立或选择论文档案。')),{open:guided?undefined:true})),
+   guidedDisclosure(guided?'共享论文流程与旧版配置':'当前论文的流程规划与覆盖调整',h(React.Fragment,null,libraryOwned?notice('跨论文队列已接管单篇自定义图；请在论文库队列区暂停/取消，避免并行编辑。'):null,planningPaper?h(React.Fragment,null,!scopeReady?h('p',{'data-testid':'planning-scope-pending',role:'status'},'项目范围待重新核验；此前论文的流程草稿仅保留查看，不能保存、运行或据此导航。未知或核验失败不会恢复权限。'):null,h(CustomWorkflowPanel,{key:planningPaper.id,store,paper:planningPaper,disabled:locked||!scopeReady||planningPaper.id!==paper?.id,active:area==='planning',sourceRefresh:libraryRefresh,navigationTarget:nodeJump,onNavigationDone:target=>setNodeJump(old=>old===target?null:old)})):notice('请先在论文库建立或选择论文档案。')),{id:'studio-plan-legacy',open:guided?undefined:true})),
   h('section',{id:'workspace-zone-library',role:'tabpanel',tabIndex:guided&&area==='library'?-1:undefined,className:guided?'prism-stage':undefined,'aria-labelledby':'workspace-tab-library',hidden:area!=='library','data-testid':'workspace-library'},
    guided?h('div',{className:'prism-library-surface',hidden:!!readerOpen},
     h(StudioLibraryHeading,{project:projectContext,count:scopedPapers.length,ready:scopeReady,blocked:verificationBlocked||pending,
@@ -392,15 +415,20 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
     h('div',{className:'prism-library-columns',hidden:!scopedPapers.length&&!projectContext?.id&&scopeReady,
       'data-empty':!scopedPapers.length},
      h('section',{className:'prism-library-list-pane','aria-labelledby':'prism-library-heading',hidden:scopeReady&&!scopedPapers.length},
-      h('h3',{id:'prism-library-heading',tabIndex:-1},'论文列表'),paperLookup),
+      h('h3',{id:'prism-library-heading',tabIndex:-1},'论文列表'),paperLookup,
+      projectContext?.id&&paper?h(StudioRecent,{desk:projectDesk,selected:paper,onJump:openDeskItem,
+        blocked:!canReadPaper||pdfStaged||!!intake}):null),
      h('div',{className:'prism-library-context-pane'},
-      h(GuidedLibraryTask,{paper,project:projectContext,persistence:snapshot.persistence,ready:scopeReady,blocked:verificationBlocked,
+      h(GuidedLibraryTask,{desk:projectDesk,citation:()=>editCitation(true),onJump:openDeskItem,active:area==='library',paper,project:projectContext,persistence:snapshot.persistence,ready:scopeReady,blocked:verificationBlocked,
        onNew:()=>changeStudioProject('',true,paper),canOpen:canReadPaper,canPlan:canPlanPaper,planReady,onRead:openCurrentReader,onNavigate:navigateStage}),
       projectLibrary))):null,
    readerOpen?h(PaperReader,{key:readerKey,store,scope:readingScope,paper,currentDocument:verifyReadingSource,currentPapers:readCurrentReadingPapers,draftMemory:readingDraftMemory,onExit:()=>{
     setIntakeTool('none');
     requestAnimationFrame(()=>stageRoot.current?.querySelector('[data-testid=open-paper-reader]')?.focus());
    }}):null,
+   guided?h(BibliographyNotesPanel,{store,paper,guided,papers:scopedPapers,projectId:projectContext?.id||'',
+     scopeToken:JSON.stringify([projectScope.raw??null,scopeReady]),active:area==='library',
+     open:citationOpen,onDismiss:()=>editCitation(false),disabled:locked||!scopeReady,onSelect:chooseWorkspacePaper}):null,
    !guided?h(React.Fragment,null,h('h2',null,'论文库 · 导入、查找与换篇'),projectLibrary):null,
    !guided?h('p',{'data-testid':'project-scope-notice'},projectContext?.id?'当前论文列表和顶部选择器仅显示已确认关联论文。导入仍进入共享基础库，请显式关联。':'共享基础库模式；选择项目后按确认关系筛选。'):null,
    h('details',{className:guided?'prism-support':undefined,open:guided?undefined:true},guided?h('summary',null,'更多论文工具'):null,
@@ -410,7 +438,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
      !guided?h('section',{style:box},h('h2',{style:{fontSize:17,marginTop:0}},'导入本地论文'),h('hr',{style:{border:0,borderTop:'1px solid #333',margin:'20px 0'}}),h('label',null,'导入本地论文文本（UTF-8 TXT / Markdown，≤512 KiB）',h('input',{type:'file',accept:'.txt,.md,text/plain,text/markdown',onChange:chooseFile,disabled:verificationBlocked||pending,style:field})),h('p',{style:{color:palette.muted}},'本地导入不联网。请填写标题建立档案，或用上方文件入口导入 UTF-8 TXT / Markdown；PDF 可在下方默认关闭的实验入口启用后导入。正文支持安全 Markdown 与 LaTeX 数学显示；不执行原始 HTML、不自动加载图片，无法识别的公式保留源码。'),!guided&&intake?h('div',null,h('p',null,'待确认：',intake.item.document.filename,' · ',intake.item.document.byteLength,' bytes'),h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:160,overflow:'auto'}},intake.item.document.text.slice(0,1500)),actionButton('确认导入文本',confirmTextIntake,pending,true),actionButton('放弃导入',()=>{cancelTextIntake();setMessage('已放弃文本导入；未自动重试。')})):null):null,
      toolEntry('论文档案',h('section',{style:box},h('h2',{style:{fontSize:17,marginTop:0}},paper?.title||'尚无档案'),h('p',{style:{color:palette.muted,overflowWrap:'anywhere'}},paper?.source||'来源尚未记录'),paper?.metadata?h('details',null,h('summary',null,paper.metadata.zotero?'Zotero 书目信息':paper.metadata.discovery?.simulation?'合成来源元数据（非真实研究）':paper.metadata.discovery?'多来源文献元数据（非全文核验）':'Crossref元数据（非全文核验）'),h('p',null,paper.metadata.authors.join(', ')||'作者缺失',' · ',paper.metadata.year||'年份缺失'),h('p',{style:{whiteSpace:'pre-wrap'}},paper.metadata.abstract||'摘要缺失'),h('p',{style:{overflowWrap:'anywhere'}},paper.metadata.links.map(l=>l.url).join('；')||'登记链接缺失'),paper.metadata.discovery?h('pre',{style:{whiteSpace:'pre-wrap'}},JSON.stringify(paper.metadata.discovery,null,2)):null,h('p',null,'检索时间：',paper.metadata.retrievedAt,'；全文、数据、代码可得性未核验。')):null,!guided?h(React.Fragment,null,h('p',null,'步骤 ',paper?.steps.length||0,' · 历史运行 ',paper?.runs.length||0),h('p',null,paper?.accepted?'已接收当前演示版本':'尚未人工接收演示版本'),h('p',{style:{color:palette.muted}},'上游 Prompt 改动或重跑会使下游审核失效。通过模拟审核 ≠ 科学有效性。'),(paper?.events||[]).slice(-3).reverse().map((e,i)=>h('p',{key:i,style:{fontSize:12,color:palette.muted}},e.time,' · ',explain(e.text)))):null))),
    guided?null:textIntakeOutcome,
-    toolEntry('论文笔记',h(BibliographyNotesPanel,{store,paper,guided,papers:scopedPapers,projectId:projectContext?.id||'',scopeToken:JSON.stringify([projectScope.raw??null,scopeReady]),active:area==='library',disabled:locked||!scopeReady,onSelect:setSelected})),
+    toolEntry('论文笔记',guided?studioAction(prismUi.BookMarked,'书目与标签',()=>editCitation(true),{disabled:!paper||locked||!scopeReady}):h(BibliographyNotesPanel,{store,paper,guided,papers:scopedPapers,projectId:projectContext?.id||'',scopeToken:JSON.stringify([projectScope.raw??null,scopeReady]),active:area==='library',disabled:locked||!scopeReady,onSelect:setSelected})),
     toolEntry('书目来源',h(SourceTracePanel,{store,paper,guided,active:area==='library',disabled:locked||!scopeReady,scopeToken:JSON.stringify([projectContext?.id||null,projectScope.raw??null])})),
     !guided?h(PdfIntakePanel,{store,paper,disabled:locked,scopeToken:JSON.stringify([area,projectContext?.id||null,projectScope.raw??null]),onExport:exportRecords}):null,
     toolEntry('挂接正文',typeof DocumentAttachmentPanel==='function'?h(DocumentAttachmentPanel,{store,paper,guided,disabled:locked,active:area==='library',scopeToken:JSON.stringify([projectContext?.id||null,projectScope.raw??null]),onChanged:()=>setLibraryRefresh(n=>n+1)}):null),
@@ -426,7 +454,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
    candidates.map(c=>h('article',{key:c.doi,style:{borderTop:'1px solid #363636',padding:'15px 0'}},h('h3',{style:{fontSize:16}},c.title),h('p',{style:{overflowWrap:'anywhere'}},c.doi,' · ',c.year||'年份缺失',' · ',c.authors.join(', ')||'作者缺失'),h('details',null,h('summary',null,c.abstract?'摘要元数据（未核验全文）':'Crossref未提供摘要'),h('p',{style:{whiteSpace:'pre-wrap'}},c.abstract||'无摘要')),h('p',{style:{color:palette.muted,overflowWrap:'anywhere'}},'出版方登记链接：',c.links.map(l=>l.url).join('；')||'缺失','。全文/数据/代码均未核验。'),actionButton(memoryDois.includes(c.doi)?'仅当前内存，未保存':importedDois.includes(c.doi)?'已建档或已存在':'确认建档',()=>importCandidate(c),pending||searching||importedDois.includes(c.doi)||memoryDois.includes(c.doi))))),
    !verificationBlocked&&projectContext?.id?h(React.Fragment,null,h(ProjectQueuePanel,{store,onNavigationGuard:receiveQueueNavigationGuard,projectId:projectContext.id,scopeProvider:projectScopeProvider,currentPaperId:paper?.id,onNavigate:t=>{t.verify();if(t.namespace!==store.getStorageKey()||t.projectId!==projectContext?.id)return false;if(setSelected(t.paperId,t.verify)===false)return false;setEditing(null);setHandoff(null);setArea('execution');return true}}),projectScope.ready&&projectScope.projectId===projectContext.id?h(ProjectExecutionPanel,{store,projectId:projectContext.id,scopeProvider:projectScopeProvider,onOwnership:setProjectExecutionOwned}):null):null,h('details',{'data-testid':'legacy-shared-queue'},h('summary',null,'旧共享合成调度器（非项目队列）'),h('p',null,'此执行器仍使用共享基础库。项目交接必须经上方明确预览/确认；有项目归属时旧入口禁止写入。'),!verificationBlocked?h(LibraryQueuePanel,{store,onOwnership:handleLibraryOwnership,onSelect:id=>{setSelected(id);setEditing(null);setHandoff(null)}}):null),
    !guided&&!verificationBlocked&&projectContext?.id?h(ResearchInstancesPanel,{store,stage:null,paper,scopeReady,onNavigate:navigateStage,onPlanReady:setPlanReady,modelStatus,onModelRefresh:()=>setModelRefresh(value=>value+1),modelNamespace:candidateNamespace,onNextPaper:(n,verify)=>{verify();if(n.namespace!==store.getStorageKey()||n.projectId!==projectContext?.id)return false;if(setSelected(n.paperId,verify)===false)return false;setEditing(null);setHandoff(null);return true},projectId:projectContext.id,onOwnership:setInstanceOwned,active:guided?area==='planning'||area==='execution':area==='library',navigationTarget:instanceTarget,onNavigationDone:t=>setInstanceTarget(old=>old===t?null:old)}):null)),
-   guided&&!verificationBlocked&&projectContext?.id?h('div',{hidden:area!=='planning'&&area!=='execution',className:'prism-stage studio-instance','aria-label':'当前论文研究计划'},h(ResearchInstancesPanel,{store,stage:area,paper,scopeReady,projectGoal:projectContext.goal,projectRevisionSha256:projectContext.revisionSha256,onNavigate:navigateStage,onViewSavedResults:viewSavedResults,onPlanReady:setPlanReady,modelStatus,onModelRefresh:()=>setModelRefresh(value=>value+1),modelNamespace:candidateNamespace,onNextPaper:(n,verify)=>{verify();if(n.namespace!==store.getStorageKey()||n.projectId!==projectContext?.id)return false;if(setSelected(n.paperId,verify)===false)return false;setEditing(null);setHandoff(null);return true},projectId:projectContext.id,onOwnership:setInstanceOwned,active:guided?area==='planning'||area==='execution':area==='library',navigationTarget:instanceTarget,onNavigationDone:t=>setInstanceTarget(old=>old===t?null:old)})):null,
+   guided&&!verificationBlocked&&projectContext?.id?h('div',{hidden:area!=='planning'&&area!=='execution',className:'prism-stage studio-instance','aria-label':'当前论文研究计划'},h(ResearchInstancesPanel,{store,deskJump,finishDeskJump,stage:area,paper,scopeReady,projectGoal:projectContext.goal,projectRevisionSha256:projectContext.revisionSha256,onNavigate:navigateStage,onViewSavedResults:viewSavedResults,onPlanReady:setPlanReady,modelStatus,onModelRefresh:()=>setModelRefresh(value=>value+1),modelNamespace:candidateNamespace,onNextPaper:(n,verify)=>{verify();if(n.namespace!==store.getStorageKey()||n.projectId!==projectContext?.id)return false;if(setSelected(n.paperId,verify)===false)return false;setEditing(null);setHandoff(null);return true},projectId:projectContext.id,onOwnership:setInstanceOwned,active:guided?area==='planning'||area==='execution':area==='library',navigationTarget:instanceTarget,onNavigationDone:t=>setInstanceTarget(old=>old===t?null:old)})):null,
   h('section',{id:'workspace-zone-execution',className:guided?'prism-stage':undefined,role:'tabpanel',tabIndex:guided&&area==='execution'?-1:undefined,'aria-labelledby':'workspace-tab-execution',hidden:area!=='execution','data-testid':'workspace-execution','data-with-project':!!projectContext?.id},guided?h('h2',{tabIndex:-1,className:'prism-stage-heading','data-prism-stage-heading':''},'执行与复核'):h('h2',{tabIndex:-1},'执行工作台 · 平台计划与人工交接'),
     guided&&!projectContext?.id?h('section',{className:'studio-next-step'},studioIcon(prismUi.ClipboardList,24),
       h('div',null,h('h3',null,'为论文建立研究计划'),h('p',null,'确定研究问题和每一步的任务，再选择原文与模型。')),
@@ -445,8 +473,8 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
        paper?guidedButton('阅读当前论文',openCurrentReader,{disabled:!canReadPaper}):null,
        guidedButton('转到项目便携备份',openPortableBackup)),
       panes:{
-      saved:h(GuidedResults,{store,projectId:projectContext?.id,paper,active:area==='results'&&activeResult==='saved'&&scopeReady&&!verificationBlocked,onNavigate:navigateStage,onNotebook:()=>openWorkspaceShortcut('notebook'),planReady,currentPapers:readCurrentReadingPapers}),
-      notebook:projectContext?.id?h(StudioNotebook,{key:projectContext.id,store,project:projectContext,paper,papers:scopedPapers,
+      saved:h(GuidedResults,{store,deskJump,finishDeskJump,projectId:projectContext?.id,paper,active:area==='results'&&activeResult==='saved'&&scopeReady&&!verificationBlocked,onNavigate:navigateStage,onNotebook:()=>openWorkspaceShortcut('notebook'),planReady,currentPapers:readCurrentReadingPapers}),
+      notebook:projectContext?.id?h(StudioNotebook,{key:projectContext.id,store,deskJump,finishDeskJump,project:projectContext,paper,papers:scopedPapers,
        active:area==='results'&&activeResult==='notebook'&&scopeReady&&!verificationBlocked,
        libraryRevision:snapshot.revision,scopeToken:projectScope.raw,currentPapers:readCurrentReadingPapers,onNavigate:openWorkspaceShortcut}):null,
       reading:h(ReadingComparison,{
@@ -503,7 +531,7 @@ function Panel({store,sessionController,syntheticController,dedicatedController,
   guided?h(GuidedWorkspaceChrome,{
    store,projects,onProject:changeStudioProject,project:projectContext,paper,papers:scopeReady&&!verificationBlocked?scopedPapers:[],onSelect:chooseWorkspacePaper,
    modelStatus:candidateNamespace?modelStatus:'local',area,destination:readerOpen?'reader':area==='results'?activeResult:area,
-   onNavigate:navigateStage,onShortcut:openWorkspaceShortcut,onArchive:openPortableBackup,onRestore:openBaseArchive,
+   onNavigate:navigateStage,onShortcut:openWorkspaceShortcut,onJump:openDeskItem,onArchive:openPortableBackup,onRestore:openBaseArchive,
    canRead:canReadPaper,canSelectPaper:!pdfStaged&&!intake&&!pending&&scopeReady&&!verificationBlocked,
    scopeStatus:verificationBlocked?'档案待核对':!scopeReady?'正在核验论文范围':null,
   },workspace):workspace);

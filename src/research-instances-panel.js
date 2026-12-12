@@ -5,7 +5,7 @@ function isWorkspaceRecoveryStatusKey(namespace, key){
 
 function ResearchInstancesPanel({
  store,projectId,onOwnership,active=true,navigationTarget=null,onNavigationDone,onNextPaper,modelNamespace=null,
- stage=null,paper=null,scopeReady=false,projectGoal="",onNavigate,onViewSavedResults,onPlanReady,modelStatus,onModelRefresh,projectRevisionSha256,
+ stage=null,deskJump,finishDeskJump,paper=null,scopeReady=false,projectGoal="",onNavigate,onViewSavedResults,onPlanReady,modelStatus,onModelRefresh,projectRevisionSha256,
 }){
  const guided=stage!==null, planning=stage==='planning', executing=stage==='execution';
  const eventDocument=typeof document==='undefined'?null:document,eventWindow=eventDocument?.defaultView||globalThis.window||globalThis;
@@ -224,7 +224,7 @@ function ResearchInstancesPanel({
  const boundToPaper=visibleRow&&!!row&&row.sourcePaperRaw===JSON.stringify(paper)
   &&row.projectRevisionSha256===projectRevisionSha256;
  React.useEffect(()=>{
-  if(!guided||!active||!scopeReady||!info||!paper||navigationTarget||visibleRow&&row||editorDirty)return;
+  if(!guided||!active||!scopeReady||!info||!paper||navigationTarget||deskJump?.view===stage||visibleRow&&row||editorDirty)return;
   const first=scopedInstances[0];
   if(first){choose(first.id);setNodeId(JSON.parse(first.versions.at(-1)).state.graphs.at(-1).nodes[0]?.id||'')}
  },[guided,active,scopeReady,info,paper?.id,selected,navigationTarget,editorDirty]);
@@ -456,6 +456,26 @@ function ResearchInstancesPanel({
   setNodeId(JSON.parse(next.versions.at(-1)).state.graphs.at(-1).nodes[0]?.id||'');
   setError('');
  }
+ React.useEffect(()=>{
+  if(!guided||!deskJump||!active||!scopeReady||!info||deskJump.view!==stage||busy)return;
+  const jump=deskJump,finish=()=>finishDeskJump(jump);
+  if(!paper||jump.projectId!==projectId||jump.paperId!==paper.id){finish();return}
+  const flow=scopedInstances.find(r=>r.id===jump.instanceId);
+  if(!flow){setError('找不到当时的研究计划，请在已保存结果中核对版本。');finish();return}
+  if(selected!==flow.id){
+   if(editorDirty){setError('请先保留当前步骤草稿，再切换研究计划。');finish();return}
+   chooseGuidedInstance(flow.id);return;
+  }
+  if(jump.nodeId&&!form?.nodes?.some(n=>n.id===jump.nodeId)){
+   setError('当时的步骤已经换版。请按原请求号在项目便携备份中查看记录，不要重复发送。');finish();return;
+  }
+  if(jump.nodeId&&nodeId!==jump.nodeId){focusStep.current=jump.nodeId;selectGuidedNode(jump.nodeId);return}
+  if(jump.mode==='plan')setWholePlanOpen(true);
+  if(jump.mode==='discussion')setDiscussionOpen(true);
+  if(jump.kind==='response-draft')setShowRecord(true);
+  requestAnimationFrame(()=>{if(executing)executionHeading.current?.focus();else goalsField.current?.focus()});
+  finish();
+ },[guided,active,scopeReady,info,projectId,stage,deskJump,busy,selected,nodeId,paper?.id,editorDirty]);
  function guidedModelDiscussion(target){
   const requirement=discussionGoals[suggestionKey]||'';
   const prompt='请改进以下研究步骤的 Prompt。保留研究目标，明确材料、方法、输出和核对标准。请直接返回完整建议 Prompt。\n\n原 Prompt\n'+node.prompt+(goal.trim()?'\n\n本篇研究问题\n'+goal:'')+'\n\n我的修改要求\n'+requirement;

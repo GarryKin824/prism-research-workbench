@@ -73,7 +73,7 @@ function StudioResultReceipt({record,review,current}) {
       h('details',null,h('summary',null,'保存时的步骤指令'),h('pre',{className:'studio-preserve'},record.prompt)),
       review?h('div',{className:'studio-preserve'},'当时的复核意见　',review.reason):null));
 }
-function StudioResultDesk({store,summary,paper,projectId,currentPapers,onInspect,onNotebook}) {
+function StudioResultDesk({store,deskJump,finishDeskJump,summary,paper,projectId,currentPapers,onInspect,onNotebook}) {
   const key=store.getStorageKey()+':reviewing:'+JSON.stringify([projectId,paper.id]);
   const [id,choose]=React.useState(()=>{try{return localStorage.getItem(key)}catch{return null}});
   const [dialog,setDialog]=React.useState(null);
@@ -106,6 +106,13 @@ function StudioResultDesk({store,summary,paper,projectId,currentPapers,onInspect
     try{localStorage.setItem(key,id)}catch{}
     if(viaLink)requestAnimationFrame(()=>detail.current?.focus());
   }
+  React.useEffect(()=>{
+    if(deskJump?.view!=='saved')return;
+    if(deskJump.paperId===paper.id&&deskJump.projectId===projectId&&list.some(r=>r.record.id===deskJump.id))
+      select(deskJump.id,true);
+    else setNotice('指定的答复不在当前记录里。请核对项目和版本。');
+    finishDeskJump(deskJump);
+  },[deskJump,list,projectId,paper.id]);
   function original(page){
     if(!info?.sameDocument||!paper.document?.pdfText||page>paper.document.pdfText.pages) {
       setNotice('当前存档无法核对这页。可查看保存时的输入出处。');return;
